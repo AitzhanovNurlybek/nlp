@@ -1,6 +1,6 @@
 # Defence script — three weeks of work
 
-For `triage_project_final.pptx`, 17 slides (15 — real data in training, 16 — typos and durations, 17 — live demo). Every number here is checked against the notebook's live output. Full run is about 9–10 minutes with the demo. If you get less time, use the blocks marked ★.
+For `triage_project_final.pptx`, 23 slides: 1–17 the talk (15 — real data in training, 16 — typos and durations, 17 — live demo), 18–23 the Appendix — backup slides on precision, recall, F1, the confusion matrix, the models and the fact layer; jump there when asked. Russian prep with every term explained — `PREP_RU.md`. Every number here is checked against the notebook's live output. Full run is about 9–10 minutes with the demo. If you get less time, use the blocks marked ★.
 
 ---
 

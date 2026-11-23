@@ -14,6 +14,7 @@ Classifies a patient's complaint (Russian, Kazakh, mixed) by **urgency** and **s
 | `triage_project_final.pptx` | Presentation (14 slides) |
 | `backup_deck_short_2026-11-09.pptx` | Short backup deck |
 | `DEFENCE_EN.md` | Defence script |
+| `PREP_RU.md` | Prep notes in Russian: every metric and term explained with the project's numbers |
 
 ## Run
 ```bash

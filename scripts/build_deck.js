@@ -516,4 +516,144 @@ function stat(s, x, y, w, big, label, dark = false, grey = false) {
   s.addNotes("Start the app BEFORE the talk: the first load trains the models (~30 s). Use the example buttons, not live typing.");
 }
 
+// ================================================================ APPENDIX
+// Backup slides. Not presented in the talk — jump here when a question comes.
+
+function appendixDivider() {
+  const s = slide(true);
+  s.addText("Appendix", { x: M, y: 1.9, w: 9.4, h: 1.0, fontFace: HEAD, fontSize: 46,
+    bold: true, color: PAPER, isTextBox: true, margin: 0 });
+  s.addText("How to read the numbers — backup slides for questions", { x: M, y: 2.95, w: 10, h: 0.45,
+    fontFace: BODY, fontSize: 17, color: ON_DARK, isTextBox: true, margin: 0 });
+  script(s, [
+    ["A — precision and recall   ·   B — F1 and macro F1   ·   C — the confusion matrix   ·   D — how the models work   ·   E — the words of the fact layer", { bold: true }],
+    ["Every number on these slides is from the urgency model on the kept-aside pile (682 complaints written in different words), unless the slide says otherwise.", {}],
+  ], true);
+}
+
+// ---------------------------------------------------------------- A
+function appendixA() {
+  const s = slide();
+  head(s, "Appendix A — precision and recall", "Two questions about the same alarm");
+  card(s, M, 1.6, 5.5, 2.4);
+  s.addText("RECALL — of the real emergencies, how many did we catch?", { x: M + 0.3, y: 1.75,
+    w: 5.0, h: 0.5, fontFace: BODY, fontSize: 11, bold: true, color: MUTED, isTextBox: true, margin: 0 });
+  s.addText("129 / 163 = 0.79", { x: M + 0.3, y: 2.3, w: 5.0, h: 0.7, fontFace: HEAD, fontSize: 30,
+    bold: true, color: INK, isTextBox: true, margin: 0 });
+  s.addText("34 missed: 30 called “urgent”, 4 “routine”", { x: M + 0.3, y: 3.1, w: 5.0,
+    h: 0.4, fontFace: BODY, fontSize: 12, color: MUTED, isTextBox: true, margin: 0 });
+  card(s, M + 5.9, 1.6, 5.6, 2.4, true);
+  s.addText("PRECISION — when we said “emergency”, how often were we right?", { x: M + 6.2,
+    y: 1.75, w: 5.1, h: 0.5, fontFace: BODY, fontSize: 11, bold: true, color: ON_DARK, isTextBox: true, margin: 0 });
+  s.addText("129 / 145 = 0.89", { x: M + 6.2, y: 2.3, w: 5.0, h: 0.7, fontFace: HEAD, fontSize: 30,
+    bold: true, color: PAPER, isTextBox: true, margin: 0 });
+  s.addText("16 false alarms: 5 routine, 11 urgent", { x: M + 6.2, y: 3.1, w: 5.0, h: 0.4,
+    fontFace: BODY, fontSize: 12, color: ON_DARK, isTextBox: true, margin: 0 });
+  script(s, [
+    ["Recall asks: of all the patients who really were emergencies, what share did we catch? 163 real emergencies, 129 caught — 0.79. Precision asks the opposite: when the system raised the alarm, how often was it right? 145 alarms, 129 correct — 0.89.", {}],
+    ["For triage recall on emergencies matters most. A missed emergency can cost a life; a false alarm costs a wasted trip. That is why we chose the model's settings by emergency recall, not by overall accuracy.", { bold: true }],
+    ["The two pull against each other: raise the alarm more often and recall goes up, precision goes down. Our danger-phrase list is exactly that trade: recall 0.30 → 0.72, precision 0.87 → 0.75.", {}],
+  ]);
+}
+
+// ---------------------------------------------------------------- B
+function appendixB() {
+  const s = slide();
+  head(s, "Appendix B — F1 and macro F1", "One number that punishes the weaker side");
+  s.addText("F1  =  2 × precision × recall  /  (precision + recall)", { x: M, y: 1.65, w: 11.5,
+    h: 0.5, fontFace: MONO, fontSize: 17, bold: true, color: INK, isTextBox: true, margin: 0 });
+  [["routine", "0.727"], ["urgent", "0.707"], ["emergency", "0.838"], ["macro F1 (average)", "0.757"]]
+    .forEach(([l, v], i) => {
+      const x = M + i * 2.95, last = i === 3;
+      card(s, x, 2.35, 2.75, 1.55, last);
+      s.addText(l.toUpperCase(), { x: x + 0.25, y: 2.5, w: 2.4, h: 0.3, fontFace: BODY, fontSize: 9.5,
+        bold: true, charSpacing: 1.1, color: last ? FAINT : MUTED, isTextBox: true, margin: 0 });
+      s.addText(v, { x: x + 0.25, y: 2.85, w: 2.4, h: 0.7, fontFace: HEAD, fontSize: 28, bold: true,
+        color: last ? PAPER : INK, isTextBox: true, margin: 0 });
+    });
+  script(s, [
+    ["F1 combines precision and recall into one number. It is a harmonic mean, so it stays low if either of them is low: precision 1.0 with recall 0.1 gives F1 of only 0.18, not 0.55.", {}],
+    ["Macro F1 is F1 computed for each class separately and then averaged, every class with equal weight. So the rare class — emergency, only 12 percent of our training data — counts as much as the common ones. That is why we report macro F1 and not accuracy.", { bold: true }],
+    ["Accuracy here is 0.74. Accuracy counts every patient equally, so the rare, expensive class can be badly missed while accuracy barely moves. Macro F1 and emergency recall do not hide that.", {}],
+  ]);
+}
+
+// ---------------------------------------------------------------- C
+function appendixC() {
+  const s = slide();
+  head(s, "Appendix C — the confusion matrix", "Where exactly the mistakes go");
+  const hdr = { bold: true, color: MUTED, fontSize: 11, fontFace: BODY, align: "center" };
+  const cell = (v, diag) => ({ text: String(v), options: { fontFace: HEAD, fontSize: 18, bold: true,
+    align: "center", color: diag ? PAPER : INK, fill: { color: diag ? INK : CARD } } });
+  s.addTable([
+    [{ text: "true ↓   predicted →", options: hdr }, { text: "routine", options: hdr },
+     { text: "urgent", options: hdr }, { text: "emergency", options: hdr }],
+    [{ text: "routine (268)", options: hdr }, cell(178, true), cell(85), cell(5)],
+    [{ text: "urgent (251)", options: hdr }, cell(40), cell(200, true), cell(11)],
+    [{ text: "emergency (163)", options: hdr }, cell(4), cell(30), cell(129, true)],
+  ], { x: M, y: 1.55, w: 7.2, colW: [2.1, 1.7, 1.7, 1.7], rowH: 0.62, border: { type: "solid", color: PAPER, pt: 2 } });
+  s.addText([
+    { text: "Read a row: ", options: { bold: true, color: INK } },
+    { text: "the 163 real emergencies went 129 → emergency, 30 → urgent, 4 → routine.", options: { color: MUTED } },
+  ], { x: M + 7.6, y: 1.65, w: 3.9, h: 1.1, fontFace: BODY, fontSize: 12.5, isTextBox: true, margin: 0, valign: "top" });
+  s.addText([
+    { text: "Read a column: ", options: { bold: true, color: INK } },
+    { text: "of 145 “emergency” answers, 16 were not.", options: { color: MUTED } },
+  ], { x: M + 7.6, y: 2.85, w: 3.9, h: 0.9, fontFace: BODY, fontSize: 12.5, isTextBox: true, margin: 0, valign: "top" });
+  script(s, [
+    ["Rows are the truth, columns are what the system said; the dark diagonal is the correct answers. Recall is read along a row, precision down a column.", {}],
+    ["Almost all the mistakes are between neighbours: routine and urgent are confused 125 times, emergency and routine only 9. When the system is wrong it is usually off by one level, not by two.", { bold: true }],
+    ["The most expensive cell is bottom-left: an emergency called routine. It holds 4 of 682.", {}],
+  ]);
+}
+
+// ---------------------------------------------------------------- D
+function appendixD() {
+  const s = slide();
+  head(s, "Appendix D — how the models work", "Pieces of words, weighted, then a line");
+  [["TF-IDF on character n-grams", "«болит» → «бол», «оли», «лит», «боли», … Each piece is weighted: frequent in this complaint, rare across all complaints = important. A typo spoils only a few pieces."],
+   ["Logistic regression → urgency", "Learns a weight for every piece and gives a probability for each level. Setting C = 2.0, chosen on validation by emergency recall; classes are balanced."],
+   ["Linear SVM → doctor", "Draws boundaries between the six doctors. The gap between the best and second-best score is the confidence; below 1.0 the patient goes to a therapist."],
+  ].forEach(([t, d], i) => {
+    const y = 1.55 + i * 0.9;
+    dot(s, i + 1, M, y + 0.03, 0.4);
+    s.addText(t, { x: M + 0.6, y, w: 3.6, h: 0.5, fontFace: HEAD, fontSize: 14, bold: true,
+      color: INK, isTextBox: true, margin: 0 });
+    s.addText(d, { x: M + 4.3, y, w: 7.2, h: 0.8, fontFace: BODY, fontSize: 11.5,
+      color: MUTED, isTextBox: true, margin: 0, valign: "top" });
+  });
+  script(s, [
+    ["The text is cut into overlapping pieces of three to five letters. TF-IDF gives each piece a weight: high if it appears in this complaint, low if it appears in every complaint. The models are linear: they add up the weights of the pieces.", {}],
+    ["Why pieces and not whole words: Russian and Kazakh change word endings all the time, and people make typos. «болит», «болела», «балит» still share most of their pieces.", { bold: true }],
+    ["Why simple models: on our data they beat a large multilingual embedding model — slide 12 — they train in seconds, and every decision can be traced back to the pieces that drove it.", {}],
+  ]);
+}
+
+// ---------------------------------------------------------------- E
+function appendixE() {
+  const s = slide();
+  head(s, "Appendix E — the fact layer", "Words we use about extraction");
+  [["Lemma", "the dictionary form: «болела», «болит» → «болеть» (pymorphy3)"],
+   ["NER", "finding named things in text — here symptoms, body parts, duration"],
+   ["Negation", "«температуры нет» → denied, not a symptom"],
+   ["Gold standard", "60 complaints we annotated by hand, the answer key"],
+   ["Coverage vs recall", "“found anything” 75–86% vs “found everything” 37 / 69 = 0.54"],
+   ["Precision here", "of 39 symptoms reported, 37 were real = 0.95"],
+   ["Code-switching", "two languages in one sentence: «кеудем қысылады, боль отдает в руку»"],
+  ].forEach(([t, d], i) => {
+    const y = 1.5 + i * 0.39;
+    s.addText(t, { x: M, y, w: 2.9, h: 0.36, fontFace: HEAD, fontSize: 13, bold: true, color: INK,
+      isTextBox: true, margin: 0, valign: "middle" });
+    s.addText(d, { x: M + 3.0, y, w: 8.5, h: 0.36, fontFace: BODY, fontSize: 12, color: MUTED,
+      isTextBox: true, margin: 0, valign: "middle" });
+  });
+  script(s, [
+    ["The fact layer finds what hurts, where, for how long, and what the patient denies. For Russian it reduces each word to its dictionary form with pymorphy3; for Kazakh, where no such tool exists, it matches stems and endings.", {}],
+    ["On the hand-annotated gold standard it found 37 of 69 real symptoms — recall 0.54 — and of the 39 it reported, 37 were right — precision 0.95. It is right about what it says and silent about half of what is there.", { bold: true }],
+    ["Coverage only asked whether it found at least one thing, which is why it looked like 75 to 86 percent.", {}],
+  ]);
+}
+
+appendixDivider(); appendixA(); appendixB(); appendixC(); appendixD(); appendixE();
+
 pres.writeFile({ fileName: OUT }).then(() => console.log("written:", OUT));
