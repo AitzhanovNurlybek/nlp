@@ -5,3 +5,4 @@ scikit-learn
 pymorphy3
 natasha
 razdel
+streamlit
