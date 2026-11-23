@@ -74,33 +74,44 @@ EXAMPLES = {
     "🔀 Смешанный: кашель": "Сәлеметсіз бе, қызуым бар, кашель не проходит уже неделю",
     "🔀 Смешанный: грудь → рука": "кеудем қысылады, боль отдает в левую руку",
     "🇰🇿 Профосмотр": "жыл сайынғы тексеруден өткім келеді",
+    "🆕 Поясница (ортопед)": "боль в пояснице после подъёма тяжести",
+    "🆕 Жажда (эндокринолог)": "сильная жажда и сухость во рту, похудел за месяц",
+    "🆕 Цистит (уролог)": "жжение при мочеиспускании, часто бегаю в туалет",
     "🏥 Реальная запись (RuMedTop3)": "Головную боль, \"мелькание мушек перед глазами\" на фоне "
                                       "повышения цифр АД до 150\\100 мм.рт.ст., учащенное сердцебиение",
 }
 
 
+DOCTOR_MODELS = {
+    "11 врачей · наши + 4 645 реальных": ("specialist_pipeline_all", "CONF_THRESHOLD_ALL"),
+    "6 врачей · наши + 2 137 реальных": ("specialist_pipeline_mixed", "CONF_THRESHOLD_MIXED"),
+    "6 врачей · только наши данные": None,
+}
+
+
 @contextlib.contextmanager
-def doctor_model(mixed: bool):
-    """Temporarily point the notebook's functions at the mixed specialist model.
+def doctor_model(choice: str):
+    """Temporarily point the notebook's functions at the chosen specialist model.
 
     predict_triage and margin_of read these two globals at call time, so the
     swap changes which model they use, and the finally-block restores it.
     """
-    if not mixed:
+    names = DOCTOR_MODELS[choice]
+    if names is None:
         yield
         return
     saved = ns["specialist_pipeline"], ns["CONF_THRESHOLD"]
-    ns["specialist_pipeline"] = ns["specialist_pipeline_mixed"]
-    ns["CONF_THRESHOLD"] = ns["CONF_THRESHOLD_MIXED"]
+    ns["specialist_pipeline"] = ns[names[0]]
+    ns["CONF_THRESHOLD"] = ns[names[1]]
     try:
         yield
     finally:
         ns["specialist_pipeline"], ns["CONF_THRESHOLD"] = saved
 
 
-def explain(text: str, repair: bool, mixed: bool):
+def explain(text: str, repair: bool, choice: str):
     """predict_triage plus the model scores behind it, for display only."""
-    with doctor_model(mixed):
+    with doctor_model(choice):
         if repair:
             r = ns["predict_triage_robust"](text)
             clean = ns["clean_text"](ns["typo_fixer"].fix(text))
@@ -140,9 +151,11 @@ with tab_demo:
                         placeholder="Опишите, что беспокоит…")
     repair = st.toggle("Исправлять опечатки", value=True,
                        help="Словарь собран только по обучающей части. Казахские слова не трогаются.")
-    mixed = st.toggle("Врач: модель «наши + 2 137 реальных жалоб»", value=True,
-                      help="На реальных жалобах F1 0.85 вместо 0.65; на наших данных 0.81 вместо 0.84. "
-                           "Порог уверенности подобран на нашей валидации тем же правилом.")
+    mixed = st.radio(
+        "Модель выбора врача", list(DOCTOR_MODELS), index=0, horizontal=True,
+        help="11 врачей: + ортопед, ревматолог, эндокринолог, гинеколог, уролог; F1 0.78 на реальном тесте "
+             "(11 классов). 6 врачей + реальные: F1 0.85 на реальных. Только наши: 0.65 на реальных. "
+             "Новые 5 врачей выучены только по реальным записям, казахского для них нет.")
 
     letters = [ch for ch in text.lower() if ch.isalpha()]
     cyr = [ch for ch in letters if "а" <= ch <= "я" or ch in "ёәғқңөұүһі"]
@@ -222,7 +235,8 @@ with tab_how:
     t1.metric("Наши жалобы", "6 387", help="= 4 470 + 958 + 959, делятся на три части ниже")
     t2.metric("+ отложенные, другими словами", "682", help="отдельный файл, в обучении не участвует")
     t3.metric("+ реальные жалобы (RuMedTop3)", "6 360",
-              help="2 953 подходят к нашим 6 врачам: 2 137 в обучении, 816 в тесте")
+              help="С 11 врачами подходит 6 298 (99%): 4 645 в обучении, 836 для выбора порога, 817 в тесте. "
+                   "С 6 врачами подходило 2 953 (46%).")
     st.write("**Как делятся 6 387 наших жалоб:**")
     d1, d2, d3, d4 = st.columns(4)
     d1.metric("Обучение", "4 470")
@@ -249,6 +263,9 @@ with tab_numbers:
         ["Выбор врача на реальных жалобах", "0.641"],
         ["Неделя 4: + реальные жалобы в обучении (отложенная часть RuMedTop3)", "0.647 → 0.851"],
         ["Неделя 4: цена на нашей внешней выборке", "0.840 → 0.814"],
+        ["11 врачей: покрытие RuMedTop3", "46% → 99% (6 298 из 6 360)"],
+        ["11 врачей: F1 на реальном тесте (817, 11 классов)", "0.779"],
+        ["11 врачей: цена на старых 6 врачах (реальный тест)", "0.821 → 0.781"],
         ["Опечатки в 30% слов: срочность F1 без / с исправлением", "0.740 → 0.764"],
         ["Опечатки в 30% слов: recall экстренных без / с исправлением", "0.742 → 0.791"],
         ["Длительность на эталоне: найдено из 22", "11 → 16"],
