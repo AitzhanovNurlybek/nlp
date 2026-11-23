@@ -1,6 +1,6 @@
 # Defence script — three weeks of work
 
-For `triage_project_final.pptx`, 16 slides (15 — week four, 16 — live demo). Every number here is checked against the notebook's live output. Full run is about 9–10 minutes with the demo. If you get less time, use the blocks marked ★.
+For `triage_project_final.pptx`, 17 slides (15 — real data in training, 16 — typos and durations, 17 — live demo). Every number here is checked against the notebook's live output. Full run is about 9–10 minutes with the demo. If you get less time, use the blocks marked ★.
 
 ---
 
@@ -217,7 +217,26 @@ If they ask "why 0.65 here and 0.64 on slide 14?":
 
 ---
 
-## ★ Slide 16 — live demo (60 seconds)
+## ★ Slide 16 — typos, and «уже неделю» (40 seconds)
+
+> Two failures we found by typing into the demo, not from any metric. People make typos, and people write "for a week" without a number.
+
+> The models shrugged off typos — they read pieces of words, so one wrong letter spoils only part of them. But the fact layer and the danger list match whole words, and one wrong letter made them blind: «давит в груди атдает в левую руку» lost the radiation symptom.
+
+> A spelling repair learned only from the training data: with a typo in every third word, urgency goes back from 0.740 to 0.764, and emergencies caught from 0.742 to 0.791 — the clean-text level. On clean text it changes nothing.
+
+Say the Kazakh story, it shows you test your own fixes:
+
+> Our first version "corrected" Kazakh too — «танауым», nose, became «тамағым», throat, and the doctor changed. So Kazakh is now never touched.
+
+> Duration on the gold standard: 11 of 22 became 16. The six still missed are left on purpose — writing rules from the gold standard would end the measurement.
+
+If they ask about the three extra durations:
+> All three are «знобит весь день». That is a duration; the hand annotation missed it. We report it as a disagreement, not hide it.
+
+---
+
+## ★ Slide 17 — live demo (60 seconds)
 
 Start the app **before** the talk (`run_demo.bat`, or `streamlit run app.py`): the first load trains the models, about 30 seconds. Use the example buttons, do not type live.
 
@@ -227,6 +246,7 @@ Three clicks:
 1. **«Горло, без температуры»** — "no fever" is recognised as something the patient denies.
 2. **«Смешанный: грудь → рука»** — half Kazakh, half Russian; language detected as mixed, the danger phrase raises it to an emergency. Repeat: rules only ever raise urgency.
 3. **«Профосмотр»** (Kazakh) — routine, no symptoms, no panic.
+4. If time: **«С ошибками»** — «балит галава и тимпиратура уже неделю» → «понято как: болит голова и температура уже неделю», duration found. Switch **«Исправлять опечатки»** off — the symptoms disappear. Switch it back on.
 
 If someone types English:
 > It refuses on purpose. The models never saw English, and a confident answer there would be a guess.
@@ -297,7 +317,7 @@ Items 2, 7 and 8 are the best ones to talk about: they are not bugs in the code,
 > Because it is not in there. The records carry a diagnosis only, and urgency does not follow from a diagnosis. No public Russian or Kazakh corpus carries urgency labels — that is the next step, and it needs a physician to annotate.
 
 **"How long does it take to run?"**
-> The whole notebook is about 40 seconds, 70 cells, no errors.
+> The whole notebook is about a minute and a half, 74 cells, no errors.
 
 ---
 
@@ -315,6 +335,9 @@ Items 2, 7 and 8 are the best ones to talk about: they are not bugs in the code,
 | Week 4: + real complaints in training (real held-out, 816) | **0.647 → 0.851** |
 | Week 4: cost on our holdout | 0.840 → 0.814 |
 | Week 4: real-only model on our holdout | 0.317 |
+| Typos in 30% of words, urgency F1: without / with repair | 0.740 / **0.764** |
+| Typos in 30% of words, emergency recall | 0.742 / **0.791** |
+| Duration on gold (of 22): before / after | 11 / **16** (+3 «весь день») |
 | RuMedTop3 covered by our six specialties | 46% (2 953 of 6 360) |
 | NER on real text, at least one entity | 92% |
 | Duration: stated in text / of those, caught | 19% / 83% |

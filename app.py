@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -23,6 +24,7 @@ import streamlit as st
 HERE = Path(__file__).resolve().parent
 NOTEBOOK = HERE / "triage_project.ipynb"
 LAST_CELL_MARKER = "def predict_triage("
+PATCH_MARKER = "# The demo executes this cell too."
 
 st.set_page_config(page_title="Triage NLP", page_icon="🩺", layout="wide")
 
@@ -30,14 +32,16 @@ st.set_page_config(page_title="Triage NLP", page_icon="🩺", layout="wide")
 @st.cache_resource(show_spinner="Обучаю модели из ноутбука (≈30 секунд, один раз)…")
 def load_notebook():
     cells = json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]
-    code = []
+    code, reached_end = [], False
     for c in cells:
         if c["cell_type"] != "code":
             continue
         src = "".join(c["source"])
-        code.append(src)
+        if not reached_end or PATCH_MARKER in src:
+            code.append(src)
         if LAST_CELL_MARKER in src:
-            break
+            reached_end = True
+    sys.path.insert(0, str(HERE))  # typo_fix.py lives next to the notebook
     ns = {"display": lambda *a, **k: None, "__name__": "triage_notebook"}
     old_cwd = os.getcwd()
     os.chdir(HERE)  # the notebook reads its CSVs by relative path
@@ -64,7 +68,7 @@ LANG_VIEW = {"ru": "русский", "kk": "казахский", "mixed": "см�
 EXAMPLES = {
     "🇷🇺 Горло, без температуры": "второй день болит горло, температуры нет",
     "🇷🇺 Инсульт (правило)": "внезапно онемела рука и перекосило лицо, речь смазанная",
-    "🇷🇺 Изжога": "изжога после еды почти каждый день",
+    "🇷🇺 С ошибками": "балит галава и тимпиратура уже неделю",
     "🇰🇿 Горло": "Сәлеметсіз бе, үшінші күн тамағым ауырады, жұтынғанда ауырады",
     "🇰🇿 Потеря сознания": "есінен танып қалды, дем ала алмай жатыр",
     "🔀 Смешанный: кашель": "Сәлеметсіз бе, қызуым бар, кашель не проходит уже неделю",
@@ -73,10 +77,14 @@ EXAMPLES = {
 }
 
 
-def explain(text: str):
+def explain(text: str, repair: bool):
     """predict_triage plus the model scores behind it, for display only."""
-    r = ns["predict_triage"](text)
-    clean = ns["clean_text"](text)
+    if repair:
+        r = ns["predict_triage_robust"](text)
+        clean = ns["clean_text"](ns["typo_fixer"].fix(text))
+    else:
+        r = ns["predict_triage"](text)
+        clean = ns["clean_text"](text)
 
     urg = ns["urgency_pipeline"]
     proba = pd.Series(urg.predict_proba([clean])[0], index=urg.classes_)
@@ -107,6 +115,8 @@ with tab_demo:
 
     text = st.text_area("Жалоба пациента", key="complaint", height=100,
                         placeholder="Опишите, что беспокоит…")
+    repair = st.toggle("Исправлять опечатки", value=True,
+                       help="Словарь собран только по обучающей части. Казахские слова не трогаются.")
 
     letters = [ch for ch in text.lower() if ch.isalpha()]
     cyr = [ch for ch in letters if "а" <= ch <= "я" or ch in "ёәғқңөұүһі"]
@@ -115,7 +125,9 @@ with tab_demo:
                  "(в том числе смешанном). На английском или латинице ответ был бы "
                  "случайным, поэтому система честно отказывается отвечать.")
     elif text.strip():
-        r, proba, dec, margin = explain(text)
+        r, proba, dec, margin = explain(text, repair)
+        if r.get("understood_as"):
+            st.info(f"✏️ Исправлены опечатки, понято как: «{r['understood_as']}»")
         badge, color, advice = URGENCY_VIEW[r["urgency"]]
 
         st.markdown(
@@ -205,6 +217,9 @@ with tab_numbers:
         ["Выбор врача на реальных жалобах", "0.641"],
         ["Неделя 4: + реальные жалобы в обучении (отложенная часть RuMedTop3)", "0.647 → 0.851"],
         ["Неделя 4: цена на нашей внешней выборке", "0.840 → 0.814"],
+        ["Опечатки в 30% слов: срочность F1 без / с исправлением", "0.740 → 0.764"],
+        ["Опечатки в 30% слов: recall экстренных без / с исправлением", "0.742 → 0.791"],
+        ["Длительность на эталоне: найдено из 22", "11 → 16"],
         ["NER: recall / precision (60 размеченных вручную)", "0.536 / 0.949"],
         ["Опасные фразы отдельно: recall", "0.30 → 0.72"],
         ["Опасные фразы отдельно: precision", "0.87 → 0.75"],

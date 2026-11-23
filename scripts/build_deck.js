@@ -459,6 +459,38 @@ function stat(s, x, y, w, big, label, dark = false, grey = false) {
 // ================================================================ 16
 {
   const s = slide();
+  head(s, "Week 4 — found by using the demo", "Typos, and «уже неделю»");
+  card(s, M, 1.6, 5.4, 0.62);
+  s.addText("«балит галава и тимпиратура уже неделю»", { x: M + 0.25, y: 1.6, w: 5.1, h: 0.62,
+    fontFace: MONO, fontSize: 12, color: INK, isTextBox: true, margin: 0, valign: "middle" });
+  s.addText("→  болит голова · температура · уже неделю", { x: M + 0.25, y: 2.3, w: 5.2, h: 0.35,
+    fontFace: BODY, fontSize: 12.5, bold: true, color: INK, isTextBox: true, margin: 0 });
+  s.addText("vocabulary from the training split only · Kazakh is never “corrected”", {
+    x: M + 0.25, y: 2.68, w: 5.2, h: 0.3, fontFace: BODY, fontSize: 11, italic: true,
+    color: FAINT, isTextBox: true, margin: 0 });
+  s.addText("TYPO IN EVERY 3RD WORD", { x: M + 6.1, y: 1.55, w: 5.3, h: 0.25, fontFace: BODY,
+    fontSize: 9.5, bold: true, color: FAINT, charSpacing: 1.2, isTextBox: true, margin: 0 });
+  [["urgency F1", "0.740", "0.764"], ["emergencies caught", "0.742", "0.791"],
+   ["duration found (gold, of 22)", "11", "16"]].forEach(([l, a, b], i) => {
+    const y = 1.88 + i * 0.6;
+    s.addText(l, { x: M + 6.1, y, w: 2.9, h: 0.5, fontFace: BODY, fontSize: 12.5,
+      color: MUTED, isTextBox: true, margin: 0, valign: "middle" });
+    s.addText(a, { x: M + 9.0, y, w: 1.1, h: 0.5, fontFace: HEAD, fontSize: 20, bold: true,
+      color: FAINT, isTextBox: true, margin: 0, valign: "middle" });
+    s.addText(b, { x: M + 10.2, y, w: 1.2, h: 0.5, fontFace: HEAD, fontSize: 20, bold: true,
+      color: INK, isTextBox: true, margin: 0, valign: "middle" });
+  });
+  script(s, [
+    ["Two failures we found by typing into the demo, not from any metric. People make typos, and people write “for a week” without a number. The models shrugged off typos — they read pieces of words — but the fact layer and the danger list match whole words, and one wrong letter made them blind.", {}],
+    ["A spelling repair learned only from the training data brings urgency and emergency recall back to the clean-text level, and changes nothing on clean text. Our first version “corrected” Kazakh — nose became throat — so Kazakh is now never touched.", { bold: true }],
+    ["Duration: 11 of 22 became 16. The rules were written before looking at the gold standard, and the six still missed are left on purpose — fixing them from the gold would end the measurement.", {}],
+  ]);
+  s.addNotes("If asked about the 3 extra durations: all are «знобит весь день» — that is a duration; the annotation missed it.");
+}
+
+// ================================================================ 17
+{
+  const s = slide();
   head(s, "Live demo", "Type a complaint, see the reasoning");
   const IMG = require("path").join(__dirname, "demo_screenshot.png");
   s.addImage({ path: IMG, x: M, y: 1.5, w: 4.2, h: 2.7 });
