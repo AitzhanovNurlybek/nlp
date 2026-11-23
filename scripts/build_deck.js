@@ -427,7 +427,58 @@ function stat(s, x, y, w, big, label, dark = false, grey = false) {
     ["Each step down removes one assumption. The last number is the first check against text nobody here wrote, and it is the one to judge us on. The drop makes sense: ours are what a person types into a form, theirs are clinical shorthand.", { bold: true }],
     ["Two limits. It cannot test urgency at all — the records carry a diagnosis, and urgency does not follow from a diagnosis. And it covers 46 percent of the corpus; the rest needs an orthopedist, a urologist and an endocrinologist, which we do not route to.", {}],
   ]);
-  s.addNotes("End here. This closes the most obvious objection to the whole project.");
+  s.addNotes("This closes the most obvious objection. Then go straight to week four: what real data does in training.");
+}
+
+// ================================================================ 15
+{
+  const s = slide(true);
+  head(s, "Week 4 — real complaints in training", "The gap was the data, not the method", true);
+  [["0.65", "trained on our data only", true],
+   ["0.85", "ours + 2 137 real complaints", false],
+   ["0.32", "real only — tested on OUR text", true]].forEach(([b, l, grey], i) => {
+    const x = M + i * 3.95;
+    s.addShape(pres.ShapeType.roundRect, { x, y: 1.6, w: 3.6, h: 1.95,
+      rectRadius: 0.05, fill: { color: CARD_DARK }, line: { color: CARD_DARK, width: 0 } });
+    s.addText(b, { x: x + 0.35, y: 1.8, w: 2.9, h: 0.8, fontFace: HEAD, fontSize: 34,
+      bold: true, color: grey ? "6B6B6B" : PAPER, isTextBox: true, margin: 0 });
+    s.addText(l, { x: x + 0.35, y: 2.65, w: 3.0, h: 0.6, fontFace: BODY, fontSize: 12.5,
+      color: grey ? "7A7A7A" : ON_DARK, isTextBox: true, margin: 0 });
+  });
+  s.addText("choosing the doctor, F1 on real complaints the models never saw  ·  cost on our own holdout: 0.84 → 0.81", {
+    x: M, y: 3.72, w: 11.5, h: 0.35, fontFace: BODY, fontSize: 12, italic: true,
+    color: "7A7A7A", isTextBox: true, margin: 0 });
+  script(s, [
+    ["The real corpus comes with its own split. So we trained on its training part only and measured on the part no model ever saw. Same features, same settings as before — nothing tuned on the test.", {}],
+    ["Adding two thousand real complaints lifts choosing the doctor on real text from 0.65 to 0.85, and costs three points on our own data. So most of the gap was the data, not the method.", { bold: true }],
+    ["The mirror case: a model trained on real notes alone gets 0.86 on real text and 0.32 on ours. Clinical notes and booking-form complaints are different genres — the combined model is the only one good on both. Urgency still cannot be checked: the corpus has no urgency labels.", {}],
+  ], true);
+  s.addNotes("This is the new result of the final week. Say the mirror case — it is the most convincing part.");
+}
+
+// ================================================================ 16
+{
+  const s = slide();
+  head(s, "Live demo", "Type a complaint, see the reasoning");
+  const IMG = require("path").join(__dirname, "demo_screenshot.png");
+  s.addImage({ path: IMG, x: M, y: 1.5, w: 4.2, h: 2.7 });
+  [["«второй день болит горло, температуры нет»", "fever is DENIED, not a symptom"],
+   ["«кеудем қысылады, боль отдает в левую руку»", "mixed language → danger phrase → emergency"],
+   ["«жыл сайынғы тексеруден өткім келеді»", "Kazakh check-up → routine, no panic"],
+  ].forEach(([t, sub], i) => {
+    const y = 1.62 + i * 0.86;
+    dot(s, i + 1, M + 4.55, y, 0.38);
+    s.addText(t, { x: M + 5.1, y: y - 0.06, w: 6.4, h: 0.32, fontFace: MONO,
+      fontSize: 11.5, color: INK, isTextBox: true, margin: 0 });
+    s.addText(sub, { x: M + 5.1, y: y + 0.27, w: 6.4, h: 0.3, fontFace: BODY,
+      fontSize: 11.5, color: MUTED, isTextBox: true, margin: 0 });
+  });
+  script(s, [
+    ["The demo runs the notebook's own code — not a copy of the model — so what you see is exactly what was measured. It shows the urgency, the doctor, and the facts the decision rests on.", {}],
+    ["Three clicks: a denied symptom, a mixed-language emergency raised by the danger list, and a calm Kazakh check-up request.", { bold: true }],
+    ["English or transliteration is refused on purpose: the models never saw it, and a confident answer there would be a guess.", {}],
+  ]);
+  s.addNotes("Start the app BEFORE the talk: the first load trains the models (~30 s). Use the example buttons, not live typing.");
 }
 
 pres.writeFile({ fileName: OUT }).then(() => console.log("written:", OUT));

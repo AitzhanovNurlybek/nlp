@@ -1,6 +1,6 @@
 # Defence script — three weeks of work
 
-For `triage_project_final.pptx`, 14 slides. Every number here is checked against the notebook's live output. Full run is about 8 minutes. If you get less time, use the blocks marked ★.
+For `triage_project_final.pptx`, 16 slides (15 — week four, 16 — live demo). Every number here is checked against the notebook's live output. Full run is about 9–10 minutes with the demo. If you get less time, use the blocks marked ★.
 
 ---
 
@@ -172,7 +172,7 @@ The explanation is the valuable part — without it this is just a failure:
 
 ## ★★ Slide 14 — finally, data we did not write (50 seconds)
 
-The final slide, and the most important one of the three weeks. It closes the most obvious objection to the project, so end the talk on it.
+The most important slide of the first three weeks. It closes the most obvious objection to the project — then go straight to week four.
 
 > Until now, everything we tested ourselves on, we had written ourselves. That was the largest assumption in the work, and it is now partly removed.
 
@@ -198,6 +198,41 @@ If they ask about the model's errors:
 
 ---
 
+## ★★ Slide 15 — week four: real complaints in training (45 seconds)
+
+> The real corpus comes with its own split. So we trained on its training part only and measured on the part no model ever saw. Same features, same settings as before — nothing was tuned on that test.
+
+> Adding two thousand real complaints lifts choosing the doctor on real text from **0.65 to 0.85**, and costs three points on our own data: 0.84 to 0.81. So most of the gap was the data, not the method.
+
+Say the mirror case — it is the most convincing part:
+
+> A model trained on real notes alone gets 0.86 on real text and **0.32** on ours. Clinical notes and booking-form complaints are different genres. The combined model is the only one good on both.
+
+Close the limit yourself:
+
+> Urgency still cannot be checked this way: the corpus has no urgency labels. And the demo and every number before this slide use the model trained on our data — the combined one is the candidate for the next version.
+
+If they ask "why 0.65 here and 0.64 on slide 14?":
+> Slide 14 is measured on all mapped real complaints. Here we can only measure on the part not used for training — 816 complaints — and on that part the old model scores 0.65.
+
+---
+
+## ★ Slide 16 — live demo (60 seconds)
+
+Start the app **before** the talk (`run_demo.bat`, or `streamlit run app.py`): the first load trains the models, about 30 seconds. Use the example buttons, do not type live.
+
+> The demo runs the notebook's own code, not a copy of the model, so what you see is exactly what was measured.
+
+Three clicks:
+1. **«Горло, без температуры»** — "no fever" is recognised as something the patient denies.
+2. **«Смешанный: грудь → рука»** — half Kazakh, half Russian; language detected as mixed, the danger phrase raises it to an emergency. Repeat: rules only ever raise urgency.
+3. **«Профосмотр»** (Kazakh) — routine, no symptoms, no panic.
+
+If someone types English:
+> It refuses on purpose. The models never saw English, and a confident answer there would be a guess.
+
+---
+
 ## If they ask: "so what exactly did you do?"
 
 Three rounds, one connected sentence each:
@@ -205,6 +240,8 @@ Three rounds, one connected sentence each:
 > **First — language.** We added Kazakh and code-switched complaints; the dataset grew from 5 000 to 6 400 rows. We wrote language detection, a fact-extraction layer for Kazakh, and Kazakh danger phrases. Along the way we found three bugs that had been failing silently: the text cleaner was deleting Kazakh letters, labels for mixed rows were taken from one half of the sentence, and de-identification was erasing the symptom.
 
 > **Second — measurement.** We built a hand-annotated gold standard and discovered we had been measuring the wrong quantity: reporting "coverage" instead of recall. We proved the dictionary cannot be repaired from the training data. We doubled the recall of the danger phrases. We tested the hypothesis about a smarter model and got a negative result with an explanation. And we closed the feedback about the missing tuning set.
+
+> **Fourth — real data in training.** Using the corpus's own split, adding 2 137 real complaints lifted the doctor choice on unseen real text from 0.65 to 0.85, at a cost of 0.03 on our own data.
 
 > **Third — other people's data.** We tested on real patient complaints for the first time: 0.64 instead of 0.84 on our own. We also found that we miss durations not because we are blind to them, but because clinical notes usually do not state them.
 
@@ -260,7 +297,7 @@ Items 2, 7 and 8 are the best ones to talk about: they are not bugs in the code,
 > Because it is not in there. The records carry a diagnosis only, and urgency does not follow from a diagnosis. No public Russian or Kazakh corpus carries urgency labels — that is the next step, and it needs a physician to annotate.
 
 **"How long does it take to run?"**
-> The whole notebook is 35 seconds, 67 cells, no errors.
+> The whole notebook is about 40 seconds, 70 cells, no errors.
 
 ---
 
@@ -275,6 +312,9 @@ Items 2, 7 and 8 are the best ones to talk about: they are not bugs in the code,
 | Emergency recall | 0.982 / 0.982 / **0.791** |
 | Choosing the doctor | 0.983 / 0.976 / **0.840** |
 | **Choosing the doctor on REAL complaints** | **0.641** |
+| Week 4: + real complaints in training (real held-out, 816) | **0.647 → 0.851** |
+| Week 4: cost on our holdout | 0.840 → 0.814 |
+| Week 4: real-only model on our holdout | 0.317 |
 | RuMedTop3 covered by our six specialties | 46% (2 953 of 6 360) |
 | NER on real text, at least one entity | 92% |
 | Duration: stated in text / of those, caught | 19% / 83% |

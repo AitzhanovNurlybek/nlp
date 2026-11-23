@@ -108,7 +108,13 @@ with tab_demo:
     text = st.text_area("Жалоба пациента", key="complaint", height=100,
                         placeholder="Опишите, что беспокоит…")
 
-    if text.strip():
+    letters = [ch for ch in text.lower() if ch.isalpha()]
+    cyr = [ch for ch in letters if "а" <= ch <= "я" or ch in "ёәғқңөұүһі"]
+    if letters and len(cyr) / len(letters) < 0.5:
+        st.error("**Язык не поддерживается.** Модели обучены только на русском и казахском "
+                 "(в том числе смешанном). На английском или латинице ответ был бы "
+                 "случайным, поэтому система честно отказывается отвечать.")
+    elif text.strip():
         r, proba, dec, margin = explain(text)
         badge, color, advice = URGENCY_VIEW[r["urgency"]]
 
@@ -197,6 +203,8 @@ with tab_numbers:
         ["Recall экстренных", "0.982 / 0.982 / 0.791"],
         ["Выбор врача, F1", "0.983 / 0.976 / 0.840"],
         ["Выбор врача на реальных жалобах", "0.641"],
+        ["Неделя 4: + реальные жалобы в обучении (отложенная часть RuMedTop3)", "0.647 → 0.851"],
+        ["Неделя 4: цена на нашей внешней выборке", "0.840 → 0.814"],
         ["NER: recall / precision (60 размеченных вручную)", "0.536 / 0.949"],
         ["Опасные фразы отдельно: recall", "0.30 → 0.72"],
         ["Опасные фразы отдельно: precision", "0.87 → 0.75"],
