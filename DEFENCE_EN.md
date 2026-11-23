@@ -48,6 +48,8 @@ Say this one sentence without fail:
 
 And immediately, without waiting to be asked:
 
+> Under the numbers: plus 6 360 real patient complaints; 2 953 of them map onto our six doctors — 2 137 we train on, 816 we keep for testing. That is week four.
+
 > We wrote this data ourselves. No doctor has read it. No native Kazakh speaker has read the Kazakh half. That is acceptable for a student project and not acceptable for a real clinic. We say this first rather than waiting for the question.
 
 ---
@@ -73,6 +75,8 @@ If you have time, add:
 > This is what the system extracts. Russian complaint on the left, Kazakh on the right. Two different mechanisms inside, one output format outside.
 
 > Look at the Russian example: "no fever" is recognised as something the patient **denies**, not as a symptom. That is separate logic.
+
+> And the doctor: the model is not sure enough between specialists here, so instead of guessing it sends the patient to a therapist first. That threshold was chosen on the validation pile — slide ten.
 
 > The point of this layer is not accuracy. It is that a doctor can check the reasoning instead of trusting a label blindly.
 
@@ -210,7 +214,7 @@ Say the mirror case — it is the most convincing part:
 
 Close the limit yourself:
 
-> Urgency still cannot be checked this way: the corpus has no urgency labels. And the demo and every number before this slide use the model trained on our data — the combined one is the candidate for the next version.
+> Urgency still cannot be checked this way: the corpus has no urgency labels. Every number before this slide comes from the model trained on our data only. The demo uses the combined model — on our validation pile it scores 0.982 against 0.983, so it costs nothing there — with its own confidence threshold chosen by the same rule.
 
 If they ask "why 0.65 here and 0.64 on slide 14?":
 > Slide 14 is measured on all mapped real complaints. Here we can only measure on the part not used for training — 816 complaints — and on that part the old model scores 0.65.
@@ -246,7 +250,8 @@ Three clicks:
 1. **«Горло, без температуры»** — "no fever" is recognised as something the patient denies.
 2. **«Смешанный: грудь → рука»** — half Kazakh, half Russian; language detected as mixed, the danger phrase raises it to an emergency. Repeat: rules only ever raise urgency.
 3. **«Профосмотр»** (Kazakh) — routine, no symptoms, no panic.
-4. If time: **«С ошибками»** — «балит галава и тимпиратура уже неделю» → «понято как: болит голова и температура уже неделю», duration found. Switch **«Исправлять опечатки»** off — the symptoms disappear. Switch it back on.
+4. **«🏥 Реальная запись»** — a real clinical note from the test part: «мелькание мушек… АД 150/100». The combined model sends it to a **cardiologist** (correct: hypertension). Switch the doctor-model toggle off — the old model says "therapist, unsure". That is slide 15 in one click.
+5. If time: **«С ошибками»** — «балит галава и тимпиратура уже неделю» → «понято как: болит голова и температура уже неделю», duration found. Switch **«Исправлять опечатки»** off — the symptoms disappear. Switch it back on.
 
 If someone types English:
 > It refuses on purpose. The models never saw English, and a confident answer there would be a guess.
@@ -335,6 +340,7 @@ Items 2, 7 and 8 are the best ones to talk about: they are not bugs in the code,
 | Week 4: + real complaints in training (real held-out, 816) | **0.647 → 0.851** |
 | Week 4: cost on our holdout | 0.840 → 0.814 |
 | Week 4: real-only model on our holdout | 0.317 |
+| Combined model on our validation (demo model) | 0.982 (old 0.983), threshold 1.0 |
 | Typos in 30% of words, urgency F1: without / with repair | 0.740 / **0.764** |
 | Typos in 30% of words, emergency recall | 0.742 / **0.791** |
 | Duration on gold (of 22): before / after | 11 / **16** (+3 «весь день») |

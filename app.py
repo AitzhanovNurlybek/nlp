@@ -74,25 +74,48 @@ EXAMPLES = {
     "🔀 Смешанный: кашель": "Сәлеметсіз бе, қызуым бар, кашель не проходит уже неделю",
     "🔀 Смешанный: грудь → рука": "кеудем қысылады, боль отдает в левую руку",
     "🇰🇿 Профосмотр": "жыл сайынғы тексеруден өткім келеді",
+    "🏥 Реальная запись (RuMedTop3)": "Головную боль, \"мелькание мушек перед глазами\" на фоне "
+                                      "повышения цифр АД до 150\\100 мм.рт.ст., учащенное сердцебиение",
 }
 
 
-def explain(text: str, repair: bool):
+@contextlib.contextmanager
+def doctor_model(mixed: bool):
+    """Temporarily point the notebook's functions at the mixed specialist model.
+
+    predict_triage and margin_of read these two globals at call time, so the
+    swap changes which model they use, and the finally-block restores it.
+    """
+    if not mixed:
+        yield
+        return
+    saved = ns["specialist_pipeline"], ns["CONF_THRESHOLD"]
+    ns["specialist_pipeline"] = ns["specialist_pipeline_mixed"]
+    ns["CONF_THRESHOLD"] = ns["CONF_THRESHOLD_MIXED"]
+    try:
+        yield
+    finally:
+        ns["specialist_pipeline"], ns["CONF_THRESHOLD"] = saved
+
+
+def explain(text: str, repair: bool, mixed: bool):
     """predict_triage plus the model scores behind it, for display only."""
-    if repair:
-        r = ns["predict_triage_robust"](text)
-        clean = ns["clean_text"](ns["typo_fixer"].fix(text))
-    else:
-        r = ns["predict_triage"](text)
-        clean = ns["clean_text"](text)
+    with doctor_model(mixed):
+        if repair:
+            r = ns["predict_triage_robust"](text)
+            clean = ns["clean_text"](ns["typo_fixer"].fix(text))
+        else:
+            r = ns["predict_triage"](text)
+            clean = ns["clean_text"](text)
 
-    urg = ns["urgency_pipeline"]
-    proba = pd.Series(urg.predict_proba([clean])[0], index=urg.classes_)
+        urg = ns["urgency_pipeline"]
+        proba = pd.Series(urg.predict_proba([clean])[0], index=urg.classes_)
 
-    spec = ns["specialist_pipeline"]
-    dec = pd.Series(spec.decision_function([clean])[0], index=spec.classes_)
-    margin = float(ns["margin_of"]([clean])[0])
-    return r, proba, dec.sort_values(ascending=False), margin
+        spec = ns["specialist_pipeline"]
+        dec = pd.Series(spec.decision_function([clean])[0], index=spec.classes_)
+        margin = float(ns["margin_of"]([clean])[0])
+        threshold = ns["CONF_THRESHOLD"]
+    return r, proba, dec.sort_values(ascending=False), margin, threshold
 
 
 # ---------------------------------------------------------------- header
@@ -117,6 +140,9 @@ with tab_demo:
                         placeholder="Опишите, что беспокоит…")
     repair = st.toggle("Исправлять опечатки", value=True,
                        help="Словарь собран только по обучающей части. Казахские слова не трогаются.")
+    mixed = st.toggle("Врач: модель «наши + 2 137 реальных жалоб»", value=True,
+                      help="На реальных жалобах F1 0.85 вместо 0.65; на наших данных 0.81 вместо 0.84. "
+                           "Порог уверенности подобран на нашей валидации тем же правилом.")
 
     letters = [ch for ch in text.lower() if ch.isalpha()]
     cyr = [ch for ch in letters if "а" <= ch <= "я" or ch in "ёәғқңөұүһі"]
@@ -125,7 +151,7 @@ with tab_demo:
                  "(в том числе смешанном). На английском или латинице ответ был бы "
                  "случайным, поэтому система честно отказывается отвечать.")
     elif text.strip():
-        r, proba, dec, margin = explain(text, repair)
+        r, proba, dec, margin, threshold = explain(text, repair, mixed)
         if r.get("understood_as"):
             st.info(f"✏️ Исправлены опечатки, понято как: «{r['understood_as']}»")
         badge, color, advice = URGENCY_VIEW[r["urgency"]]
@@ -167,7 +193,7 @@ with tab_demo:
                          horizontal=True, height=160)
             if r["urgency"] != "emergency":
                 st.write(f"Врач: отрыв лучшего класса от второго = **{margin:.2f}** "
-                         f"(порог {ns['CONF_THRESHOLD']}, ниже порога — к терапевту)")
+                         f"(порог {threshold}, ниже порога — к терапевту)")
                 st.bar_chart(dec.head(4).rename("score"), horizontal=True, height=180)
             else:
                 st.info("При экстренной срочности врач не выбирается: нужна скорая.")

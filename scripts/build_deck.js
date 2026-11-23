@@ -184,6 +184,9 @@ function stat(s, x, y, w, big, label, dark = false, grey = false) {
    ["3", "languages"], ["6", "kinds of doctor"]].forEach(([b, l], i) => {
     stat(s, M + i * 3.0, 1.7, 2.8, b, l);
   });
+  s.addText("+ 6 360 real patient complaints (RuMedTop3): 2 953 map onto our six doctors — 2 137 used to train, 816 kept for testing", {
+    x: M, y: 3.45, w: 11.5, h: 0.35, fontFace: BODY, fontSize: 12.5, italic: true,
+    color: MUTED, isTextBox: true, margin: 0 });
   script(s, [
     ["6 387 complaints to learn from, and 682 kept aside. The ones kept aside describe the same conditions, deliberately written in different words. The system never sees them while it learns. That is the pile that tells us the truth.", {}],
     ["We wrote this data ourselves. No doctor has read it. No native Kazakh speaker has read the Kazakh half. That is acceptable for a student project and not acceptable for a real clinic — and we say this first rather than waiting for the question.", { bold: true }],
@@ -234,7 +237,7 @@ function stat(s, x, y, w, big, label, dark = false, grey = false) {
     s.addText(v, { x, y: 2.6, w: 2.7, h: 0.5, fontFace: HEAD, fontSize: 19,
       bold: true, color: INK, isTextBox: true, margin: 0 });
   });
-  s.addText("→   send to an ear, nose and throat doctor — soon, not urgently", {
+  s.addText("→   urgent · not sure enough which specialist, so a therapist first", {
     x: M, y: 3.35, w: 11.5, h: 0.4, fontFace: BODY, fontSize: 13.5, bold: true,
     color: INK, isTextBox: true, margin: 0 });
   script(s, [
@@ -506,7 +509,7 @@ function stat(s, x, y, w, big, label, dark = false, grey = false) {
       fontSize: 11.5, color: MUTED, isTextBox: true, margin: 0 });
   });
   script(s, [
-    ["The demo runs the notebook's own code — not a copy of the model — so what you see is exactly what was measured. It shows the urgency, the doctor, and the facts the decision rests on.", {}],
+    ["The demo runs the notebook's own code — not a copy of the model — so what you see is exactly what was measured. The doctor is chosen by the combined model from slide 15, with its confidence threshold picked on our validation data.", {}],
     ["Three clicks: a denied symptom, a mixed-language emergency raised by the danger list, and a calm Kazakh check-up request.", { bold: true }],
     ["English or transliteration is refused on purpose: the models never saw it, and a confident answer there would be a guess.", {}],
   ]);
