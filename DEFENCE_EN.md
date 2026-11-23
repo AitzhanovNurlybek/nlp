@@ -317,7 +317,7 @@ Items 2, 7 and 8 are the best ones to talk about: they are not bugs in the code,
 > Because it is not in there. The records carry a diagnosis only, and urgency does not follow from a diagnosis. No public Russian or Kazakh corpus carries urgency labels — that is the next step, and it needs a physician to annotate.
 
 **"How long does it take to run?"**
-> The whole notebook is about a minute and a half, 74 cells, no errors.
+> The whole notebook runs in under two minutes, 74 cells, no errors.
 
 ---
 
