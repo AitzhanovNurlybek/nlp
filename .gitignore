@@ -2,3 +2,10 @@
 __pycache__/
 .venv/
 .env
+
+# forum dataset: licence unknown, not redistributed (see scripts/fetch_medqa.py)
+data_external/
+data/processed/complaints.csv
+
+# Transformer checkpoints are ~470 MB (GitHub limit is 100 MB); rebuilt by train.py
+checkpoints/*_transformer/model.pt

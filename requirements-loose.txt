@@ -1,0 +1,20 @@
+# Fallback when the exact versions in requirements.txt are not available for your
+# Python (they were tested on Python 3.14). Results should match; if the split
+# check in prepare_data.py reports DIFFERS, use requirements.txt.
+numpy
+pandas>=2.2
+scipy
+scikit-learn>=1.5
+torch>=2.3
+transformers>=4.45
+huggingface-hub
+pymorphy3
+natasha
+razdel
+matplotlib
+joblib
+streamlit>=1.40
+nbformat
+nbconvert
+ipykernel
+nbclient

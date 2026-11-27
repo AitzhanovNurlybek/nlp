@@ -1,0 +1,5 @@
+run,started,git_commit,task,model,config_sha,train_n,val_n,best_val_macro_f1,best_epoch_or_C,train_seconds,checkpoint,checkpoint_sha
+doctor_baseline,2026-11-27T21:07:29,a983a9e,doctor,baseline,6a607006ecffa560,14611,2857,0.7927,0.25,46.6,checkpoints\doctor_baseline\model.joblib,c64bdbc70f14e1b7
+urgency_transformer,2026-11-27T21:08:48,a983a9e,urgency,transformer,40a90202438d9098,4466,934,0.993,4,739.6,checkpoints\urgency_transformer\model_trainable.pt,a76b14159a7c90b7
+urgency_baseline,2026-11-27T21:22:19,a983a9e,urgency,baseline,2cf72a36737258a5,4466,934,0.9913,50,14.9,checkpoints\urgency_baseline\model.joblib,9ccb2175e22ce21a
+doctor_transformer,2026-11-27T21:21:17,a983a9e,doctor,transformer,eaf0632220b81fe4,14611,2857,0.7789,4,3564.9,checkpoints\doctor_transformer\model_trainable.pt,c8243ba98f43fdaa

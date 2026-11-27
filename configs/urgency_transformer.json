@@ -1,0 +1,17 @@
+{
+  "task": "urgency",
+  "model": "transformer",
+  "encoder": "intfloat/multilingual-e5-small",
+  "max_length": 128,
+  "batch_size": 32,
+  "lr": 5e-05,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.1,
+  "dropout": 0.1,
+  "seed": 42,
+  "log_every": 10,
+  "threads": 12,
+  "max_epochs": 6,
+  "patience": 2,
+  "freeze_embeddings": true
+}

@@ -1,508 +1,493 @@
-// Builds triage_project_final.pptx — the system as it is now: how it works,
-// which tests were run, and what each test shows. Every number comes from the
-// notebook's latest run. The grey block at the bottom of a slide is the text
-// to read out; bold sentences are the ones to say without fail.
+// Builds triage_project_final.pptx in the order the defence guidelines require:
+// 1 problem · 2 data & preprocessing · 3 architecture · 4 training · 5 evaluation
+// · 6 demo & conclusion, then an appendix for questions.
+//
+// Every number is read from the run's outputs — results/metrics.json,
+// data_card.json, components.json, tokenization.json, error_examples.json,
+// checkpoints/*/history.json, configs/*.json — so the slides cannot drift
+// from evaluate.py. The grey block on a slide is the text to read out; bold
+// sentences must be said.
 //
 // Run:  node scripts/build_deck.js   (needs pptxgenjs; see README)
 
 const pptxgen = require("pptxgenjs");
 const path = require("path");
+const fs = require("fs");
 
-const OUT = path.join(__dirname, "..", "triage_project_final.pptx");
+const ROOT = path.join(__dirname, "..");
+const OUT = path.join(ROOT, "triage_project_final.pptx");
+const J = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), "utf8"));
+const IMG = (p) => path.join(ROOT, p);
 
-const INK = "0D0D0D";
-const MUTED = "5A5A5A";
-const FAINT = "9E9E9E";
-const CARD = "F4F4F4";
-const CARD_DARK = "1E1E1E";
-const PAPER = "FFFFFF";
-const ON_DARK = "D0D0D0";
+const MET = J("results/metrics.json"), DC = J("results/data_card.json"), COMP = J("results/components.json");
+const TOK = J("results/tokenization.json"), EX = J("results/error_examples.json");
+const H = { ub: J("checkpoints/urgency_baseline/history.json"), db: J("checkpoints/doctor_baseline/history.json"),
+            ut: J("checkpoints/urgency_transformer/history.json"), dt: J("checkpoints/doctor_transformer/history.json") };
+const CF = { ut: J("configs/urgency_transformer.json"), dt: J("configs/doctor_transformer.json") };
+const U = MET.urgency, D = MET.doctor;
+// results/experiments.csv: last row per run (the run behind the reported checkpoint)
+const EXP = {};
+{
+  const [hdr, ...lines] = fs.readFileSync(path.join(ROOT, "results/experiments.csv"), "utf8").trim().split(/\r?\n/);
+  const keys = hdr.split(",");
+  for (const l of lines) { const v = l.split(","); const r = Object.fromEntries(keys.map((k, i) => [k, v[i]])); EXP[r.run] = r; }
+}
 
-const HEAD = "Cambria";
-const BODY = "Calibri";
-const MONO = "Courier New";
+const f2 = (x) => x.toFixed(2), f3 = (x) => x.toFixed(3), pct = (x) => `${Math.round(x * 100)}%`;
+const num = (n) => Math.round(n).toLocaleString("en-US").replace(/,/g, " ");
+const mins = (s) => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
+const ci = (m) => `${f3(m.macro_f1_95ci[0])}–${f3(m.macro_f1_95ci[1])}`;
+const EN = { "терапевт": "therapist", "кардиолог": "cardiologist", "невролог": "neurologist",
+  "гастроэнтеролог": "gastroenterologist", "дерматолог": "dermatologist", "ЛОР": "ENT", "ортопед": "orthopedist",
+  "ревматолог": "rheumatologist", "эндокринолог": "endocrinologist", "гинеколог": "gynaecologist", "уролог": "urologist" };
+const en = (x) => EN[x] || x;
+const bs = DC.by_source_split;
+const srcTotal = (s) => Object.entries(bs).filter(([k]) => k.startsWith(s + "/")).reduce((a, [, v]) => a + v, 0);
+const uTrain = ["routine", "urgent", "emergency"].map((c) => DC.urgency_labels[`train/${c}`]);
+const docTrain = Object.entries(DC.doctor_labels).map(([d, v]) => [d, v.train]).sort((a, b) => b[1] - a[1]);
+const leak = DC.ours_test_similarity_random_vs_group;
+const leakRemoved = DC.leakage_filter_removed;
+const rumedLeak = (leakRemoved["rumedtop3/val"] || 0) + (leakRemoved["rumedtop3/test"] || 0);
+const perClass = (m) => Object.entries(m.per_class).filter(([, v]) => v.support > 0).sort((a, b) => b[1].f1 - a[1].f1);
+const dtPC = perClass(D.transformer.test);
+const better = (a, b) => (a > b ? "higher than" : a < b ? "lower than" : "equal to");
+const overlap = (a, b) => a.macro_f1_95ci[0] <= b.macro_f1_95ci[1] && b.macro_f1_95ci[0] <= a.macro_f1_95ci[1];
+
+const INK = "0D0D0D", MUTED = "5A5A5A", FAINT = "9E9E9E", CARD = "F4F4F4", CARD_DARK = "1E1E1E",
+  PAPER = "FFFFFF", ON_DARK = "D0D0D0";
+const HEAD = "Cambria", BODY = "Calibri", MONO = "Courier New";
 
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE";
 pres.author = "NLP project";
 pres.title = "Patient Triage";
-
-const W = 13.3, H = 7.5, M = 0.9;
-const SCRIPT_Y = 4.30; // visual above, text to read below
+const W = 13.3, H7 = 7.5, M = 0.9;
 let pageNo = 0;
 
+// debugging aid: DECK_KEEP="3-7" writes only those slides (the rest go to a scratch deck)
+const KEEP = process.env.DECK_KEEP ? process.env.DECK_KEEP.split("-").map(Number) : null;
+const scratch = new pptxgen();
 function slide(dark = false) {
-  const s = pres.addSlide();
+  const keep = !KEEP || (pageNo + 1 >= KEEP[0] && pageNo + 1 <= KEEP[1]);
+  const s = keep ? pres.addSlide() : scratch.addSlide();
   pageNo += 1;
   if (dark) s.background = { color: INK };
-  if (pageNo > 1) {
-    s.addText(String(pageNo).padStart(2, "0"), {
-      x: W - 1.05, y: H - 0.62, w: 0.5, h: 0.28,
-      fontFace: BODY, fontSize: 10, color: dark ? "4A4A4A" : "C4C4C4",
-      align: "right", isTextBox: true, margin: 0,
-    });
-  }
+  if (pageNo > 1) s.addText(String(pageNo).padStart(2, "0"), { x: W - 1.05, y: H7 - 0.62, w: 0.5, h: 0.28,
+    fontFace: BODY, fontSize: 10, color: dark ? "4A4A4A" : "C4C4C4", align: "right", isTextBox: true, margin: 0 });
   return s;
 }
-
+const SPEECH = [];   // the same text, written to DEFENCE_EN.md
 function head(s, kicker, title, dark = false) {
-  s.addText(kicker.toUpperCase(), {
-    x: M, y: 0.32, w: W - 2 * M, h: 0.28,
-    fontFace: BODY, fontSize: 10.5, bold: true, charSpacing: 2,
-    color: dark ? "7A7A7A" : FAINT, isTextBox: true, margin: 0,
-  });
-  s.addText(title, {
-    x: M, y: 0.62, w: W - 2 * M, h: 0.8,
-    fontFace: HEAD, fontSize: 30, bold: true,
-    color: dark ? PAPER : INK, isTextBox: true, margin: 0,
-  });
+  SPEECH.push({ n: pageNo, kicker, title, runs: [] });
+  s.addText(kicker.toUpperCase(), { x: M, y: 0.3, w: W - 2 * M, h: 0.28, fontFace: BODY, fontSize: 10.5,
+    bold: true, charSpacing: 2, color: dark ? "7A7A7A" : FAINT, isTextBox: true, margin: 0 });
+  s.addText(title, { x: M, y: 0.58, w: W - 2 * M, h: 0.75, fontFace: HEAD, fontSize: 28, bold: true,
+    color: dark ? PAPER : INK, isTextBox: true, margin: 0 });
 }
-
-function script(s, runs, dark = false) {
-  s.addShape(pres.ShapeType.roundRect, {
-    x: M - 0.12, y: SCRIPT_Y, w: W - 2 * M + 0.24, h: H - SCRIPT_Y - 0.55,
-    rectRadius: 0.04,
-    fill: { color: dark ? CARD_DARK : CARD },
-    line: { color: dark ? CARD_DARK : CARD, width: 0 },
-  });
-  const items = runs.map(([t, o]) => ({
-    text: t,
-    options: Object.assign(
-      { fontFace: BODY, fontSize: 14, color: dark ? ON_DARK : MUTED, breakLine: true },
-      o.bold ? { bold: true, color: dark ? PAPER : INK } : {}),
-  }));
-  s.addText(items, {
-    x: M + 0.18, y: SCRIPT_Y + 0.16, w: W - 2 * M - 0.12, h: H - SCRIPT_Y - 0.88,
-    isTextBox: true, margin: 0, valign: "top", lineSpacing: 20, paraSpaceAfter: 6,
-  });
+function script(s, runs, { dark = false, y = 4.45 } = {}) {
+  if (!SPEECH.length || SPEECH[SPEECH.length - 1].n !== pageNo)
+    SPEECH.push({ n: pageNo, kicker: "", title: pageNo === 1 ? "Title" : "Appendix", runs: [] });
+  SPEECH[SPEECH.length - 1].runs.push(...runs);
+  const h = H7 - y - 0.55;
+  s.addShape(pres.ShapeType.roundRect, { x: M - 0.12, y, w: W - 2 * M + 0.24, h, rectRadius: 0.04,
+    fill: { color: dark ? CARD_DARK : CARD }, line: { color: dark ? CARD_DARK : CARD, width: 0 } });
+  s.addText(runs.map(([t, o]) => ({ text: t, options: Object.assign({ fontFace: BODY, fontSize: 13.5,
+    color: dark ? ON_DARK : MUTED, breakLine: true }, o.bold ? { bold: true, color: dark ? PAPER : INK } : {}) })),
+  { x: M + 0.15, y: y + 0.13, w: W - 2 * M - 0.1, h: h - 0.25, isTextBox: true, margin: 0, valign: "top",
+    lineSpacing: 19, paraSpaceAfter: 5 });
 }
-
-function dot(s, n, x, y, d = 0.42, dark = false) {
-  s.addShape(pres.ShapeType.ellipse, {
-    x, y, w: d, h: d,
-    fill: { color: dark ? PAPER : INK }, line: { color: dark ? PAPER : INK, width: 0 },
-  });
-  s.addText(String(n), {
-    x, y, w: d, h: d, fontFace: BODY, fontSize: 12, bold: true,
-    color: dark ? INK : PAPER, align: "center", valign: "middle", isTextBox: true, margin: 0,
-  });
-}
-
 function card(s, x, y, w, h, fill) {
-  s.addShape(pres.ShapeType.roundRect, {
-    x, y, w, h, rectRadius: 0.05, fill: { color: fill }, line: { color: fill, width: 0 },
-  });
+  s.addShape(pres.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.05, fill: { color: fill }, line: { color: fill, width: 0 } });
 }
-
-/** A row of number cards. item = [big, label, emphasis]; emphasis: "dark" | "grey" | "" */
-function cards(s, items, y = 1.6, h = 1.9, pageDark = false) {
-  const n = items.length, gap = 0.3;
-  const w = (W - 2 * M - gap * (n - 1)) / n;
+function cards(s, items, y = 1.5, h = 1.75, dark = false) {
+  const n = items.length, gap = 0.28, w = (W - 2 * M - gap * (n - 1)) / n;
   items.forEach(([big, label, em], i) => {
-    const x = M + i * (w + gap);
-    const dark = em === "dark" || pageDark;
-    card(s, x, y, w, h, pageDark ? CARD_DARK : (em === "dark" ? INK : CARD));
-    s.addText(big, {
-      x: x + 0.28, y: y + 0.18, w: w - 0.4, h: 0.8, fontFace: HEAD,
-      fontSize: big.length > 9 ? 24 : 32, bold: true,
-      color: em === "grey" ? (pageDark ? "6B6B6B" : FAINT) : (dark ? PAPER : INK),
-      isTextBox: true, margin: 0, valign: "middle",
-    });
-    s.addText(label, {
-      x: x + 0.28, y: y + 1.0, w: w - 0.4, h: h - 1.1, fontFace: BODY, fontSize: 11.5,
-      color: dark ? ON_DARK : MUTED, lineSpacing: 14, isTextBox: true, margin: 0, valign: "top",
-    });
+    const x = M + i * (w + gap), inv = em === "dark" || dark;
+    card(s, x, y, w, h, dark ? CARD_DARK : em === "dark" ? INK : CARD);
+    s.addText(big, { x: x + 0.25, y: y + 0.15, w: w - 0.35, h: 0.75, fontFace: HEAD, fontSize: big.length > 8 ? 24 : 30,
+      bold: true, color: em === "grey" ? FAINT : inv ? PAPER : INK, isTextBox: true, margin: 0, valign: "middle" });
+    s.addText(label, { x: x + 0.25, y: y + 0.92, w: w - 0.35, h: h - 1.0, fontFace: BODY, fontSize: 11.5,
+      color: inv ? ON_DARK : MUTED, lineSpacing: 14, isTextBox: true, margin: 0, valign: "top" });
+  });
+}
+function table(s, header, rows, { x = M, y = 1.5, w = W - 2 * M, colW, fs = 13, strongRow = -1, rowH = 0.38 } = {}) {
+  const hdr = header.map((t) => ({ text: t, options: { bold: true, color: MUTED, fontSize: 10.5, fontFace: BODY, fill: { color: PAPER } } }));
+  const body = rows.map((r, i) => r.map((t, j) => ({ text: String(t), options: { fontFace: j === 0 ? BODY : HEAD,
+    fontSize: j === 0 ? fs - 1 : fs, bold: i === strongRow, color: INK, fill: { color: i === strongRow ? "E8EEF8" : CARD } } })));
+  s.addTable([hdr, ...body], { x, y, w, colW, rowH, valign: "middle", border: { type: "solid", color: PAPER, pt: 2 } });
+}
+function note(s, text, y, dark = false) {
+  s.addText(text, { x: M, y, w: W - 2 * M, h: 0.32, fontFace: BODY, fontSize: 11.5, italic: true,
+    color: dark ? "7A7A7A" : FAINT, isTextBox: true, margin: 0 });
+}
+function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42, dark = false } = {}) {
+  items.forEach(([t, d], i) => {
+    const runs = [];   // an empty text run makes PowerPoint refuse the file
+    if (t) runs.push({ text: t, options: { bold: true, color: dark ? PAPER : INK } });
+    if (d) runs.push({ text: (t ? "  " : "") + d, options: { color: dark ? ON_DARK : MUTED } });
+    s.addText(runs,
+      { x, y: y + i * gap, w, h: gap, fontFace: BODY, fontSize: fs, isTextBox: true, margin: 0, valign: "top" });
   });
 }
 
-/** A simple table: header row + body rows. strong = index of the column to set in bold. */
-function table(s, header, rows, { x = M, y = 1.55, w = W - 2 * M, colW, strong = -1 } = {}) {
-  const hdr = header.map((t) => ({ text: t, options: { bold: true, color: MUTED, fontSize: 10.5,
-    fontFace: BODY, fill: { color: PAPER } } }));
-  const body = rows.map((r) => r.map((t, j) => ({ text: String(t), options: {
-    fontFace: j === 0 ? BODY : HEAD, fontSize: j === 0 ? 12 : 15, bold: j === strong,
-    color: INK, fill: { color: CARD } } })));
-  s.addTable([hdr, ...body], { x, y, w, colW, rowH: 0.42, valign: "middle",
-    border: { type: "solid", color: PAPER, pt: 2 } });
-}
-
-function note(s, text, y = 3.75, dark = false) {
-  s.addText(text, { x: M, y, w: W - 2 * M, h: 0.35, fontFace: BODY, fontSize: 12,
-    italic: true, color: dark ? "7A7A7A" : FAINT, isTextBox: true, margin: 0 });
-}
-
-// ================================================================ 1 title
+// ======================================================= 1 · PROBLEM (1 min)
 {
   const s = slide(true);
-  s.addText("Patient Triage", { x: M, y: 1.7, w: 10, h: 1.0, fontFace: HEAD, fontSize: 50,
-    bold: true, color: PAPER, isTextBox: true, margin: 0 });
-  s.addText("Russian · Kazakh · both in one sentence  →  how urgent, and which doctor", {
-    x: M, y: 2.8, w: 11, h: 0.45, fontFace: BODY, fontSize: 17, color: ON_DARK, isTextBox: true, margin: 0 });
+  s.addText("Patient Triage", { x: M, y: 1.5, w: 10, h: 1.0, fontFace: HEAD, fontSize: 48, bold: true, color: PAPER, isTextBox: true, margin: 0 });
+  s.addText("Russian · Kazakh · mixed  →  how urgent, and which doctor", { x: M, y: 2.55, w: 11.5, h: 0.45,
+    fontFace: BODY, fontSize: 18, color: ON_DARK, isTextBox: true, margin: 0 });
+  s.addText(`${num(DC.total_complaints)} complaints · TF-IDF baseline vs fine-tuned Transformer`,
+    { x: M, y: 3.1, w: 11.5, h: 0.4, fontFace: BODY, fontSize: 13, italic: true, color: "8A8A8A", isTextBox: true, margin: 0 });
   script(s, [
-    ["A person writes what hurts. The system answers two things: how urgent it is, and which doctor to see.", { bold: true }],
-    ["Three urgency levels and eleven doctors. It works on Russian, Kazakh, and complaints that mix both in one sentence. It does not diagnose — that boundary is deliberate.", {}],
-  ], true);
+    ["A patient writes what hurts. Our system answers two questions: how urgent is it, and which doctor should the patient see.", { bold: true }],
+    ["It is decision support for a clinic's front desk. It does not diagnose.", {}],
+  ], { dark: true });
 }
-
-// ================================================================ 2 how it works
 {
   const s = slide();
-  head(s, "How it works", "Five steps, and a safety rule");
-  const steps = [["Clean the text", "keeps the 9 Kazakh letters"],
-                 ["Detect the language", "ru · kk · mixed"],
-                 ["Pull out the facts", "what, where, how long, denied"],
-                 ["Judge urgency", "routine · urgent · emergency"],
-                 ["Choose the doctor", "or a therapist, if unsure"]];
-  const cw = 2.18, gap = 0.3;
-  steps.forEach(([t, sub], i) => {
-    const x = M + i * (cw + gap);
-    card(s, x, 1.55, cw, 2.05, CARD);
-    dot(s, i + 1, x + 0.25, 1.75, 0.4);
-    s.addText(t, { x: x + 0.25, y: 2.3, w: cw - 0.4, h: 0.65, fontFace: HEAD, fontSize: 14.5,
-      bold: true, color: INK, isTextBox: true, margin: 0, valign: "top" });
-    s.addText(sub, { x: x + 0.25, y: 2.95, w: cw - 0.4, h: 0.5, fontFace: BODY, fontSize: 11,
-      color: MUTED, isTextBox: true, margin: 0, valign: "top" });
-  });
-  note(s, "+ danger phrases in both languages: they can only RAISE urgency, never lower it");
+  head(s, "1 · Task", "Two text-classification tasks");
+  table(s, ["", "Task A — urgency", "Task B — doctor"], [
+    ["Input", "one complaint, as the patient typed it", "the same complaint (not emergencies)"],
+    ["Output", "routine · urgent · emergency", "1 of 11 doctors, or “therapist first” if unsure"],
+    ["Success", "catch emergencies (recall)", "macro F1 on real patients' text"],
+  ], { colW: [1.6, 5.0, 4.9], fs: 14, rowH: 0.62 });
   script(s, [
-    ["Five steps. Clean the text. Detect the language. Pull out the facts: what hurts, where, for how long, and what the patient denies. Judge urgency. Choose the doctor — and when the model is not sure, send the patient to a therapist first instead of guessing.", {}],
-    ["On top sits a list of danger phrases. It can only raise urgency, never lower it. A false alarm costs a wasted trip; a missed emergency can cost a life. The errors are not symmetrical, so the handling is not either.", { bold: true }],
+    ["The input is the raw complaint in Russian, Kazakh, or both. Task A gives an urgency level, task B gives a doctor.", {}],
+    ["The most expensive mistake is a missed emergency, so emergency recall is our first success criterion.", { bold: true }],
   ]);
 }
 
-// ================================================================ 3 data
+// ======================================================= 2 · DATA & PREPROCESSING (1.5 min)
 {
   const s = slide();
-  head(s, "The data", "Our complaints, plus real patients");
+  head(s, "2 · Data", `${num(DC.total_complaints)} complaints, 4 sources`);
   cards(s, [
-    ["6 387", "our complaints\n4 470 learn · 958 choose · 959 test", ""],
-    ["682", "ours, kept aside —\nsame conditions, different words", ""],
-    ["6 360", "real patient complaints (RuMedTop3)\n6 298 used: 4 645 · 836 · 817", "dark"],
-  ], 1.55, 1.95);
-  note(s, "3 languages: ru 4 995 · kk 1 067 · mixed 325   ·   11 doctors: 6 in our data, 5 more from the real complaints");
+    [num(srcTotal("ours")), "our complaints\n(urgency + doctor labels)", ""],
+    [num(srcTotal("ours_holdout")), "ours in different words\n(extra test set)", ""],
+    [num(srcTotal("rumedtop3")), "real clinic notes\nRuMedTop3", "dark"],
+    [num(srcTotal("medqa")), "real patients' questions\nmedical forum", "dark"],
+  ]);
+  note(s, `emergencies are ${pct(uTrain[2] / (uTrain[0] + uTrain[1] + uTrain[2]))} of urgency labels → balanced class weights + macro F1`, 3.45);
   script(s, [
-    ["Three sources. 6 387 complaints we wrote ourselves, split into three parts: to learn from, to choose settings, and to test once. 682 more kept aside, describing the same conditions in different words. And 6 360 real patient complaints from RuMedTop3, an open corpus released by Sber's AI lab.", {}],
-    ["Our own complaints are synthetic: no doctor and no native Kazakh speaker has reviewed them. That is why the real complaints matter — they are the only text in the project nobody here wrote.", { bold: true }],
+    ["Half of the data we wrote ourselves, half is real text from patients and clinics. For real notes we mapped the diagnosis code to a doctor; for the forum, the forum section.", {}],
+    ["Urgency labels exist only in our own data — no public dataset has them.", { bold: true }],
   ]);
 }
-
-// ================================================================ 4 how we test
 {
   const s = slide();
-  head(s, "How we test", "Five test sets, five different questions");
-  table(s, ["test set", "size", "what it shows"], [
-    ["Validation", "958", "used only to choose settings — so not an estimate"],
-    ["Test (read once)", "959", "quality on text worded like the training data"],
-    ["Kept aside", "682", "quality on the same conditions in different words"],
-    ["Real complaints", "817", "quality on text nobody here wrote"],
-    ["Gold standard", "60", "the fact layer, checked against hand annotation"],
-  ], { colW: [2.6, 1.0, 7.9] });
+  head(s, "2 · Splits", "Train 70% · validation 15% · test 15% — no leakage");
+  s.addImage({ path: IMG("results/leakage.png"), x: M, y: 1.42, w: 6.0, h: 3.09 });
+  [[pct(leak.random_split["share_ge_0.8"]), "of test complaints had a near-copy in training — random split (before)", false],
+   [pct(leak.group_split["share_ge_0.8"]), "after our group split (now)", true]].forEach(([big, label, dark], i) => {
+    const y = 1.45 + i * 1.55;
+    card(s, M + 6.3, y, 5.2, 1.4, dark ? INK : CARD);
+    s.addText(big, { x: M + 6.55, y: y + 0.12, w: 4.8, h: 0.7, fontFace: HEAD, fontSize: 32, bold: true,
+      color: dark ? PAPER : INK, isTextBox: true, margin: 0 });
+    s.addText(label, { x: M + 6.55, y: y + 0.82, w: 4.8, h: 0.5, fontFace: BODY, fontSize: 12,
+      color: dark ? ON_DARK : MUTED, isTextBox: true, margin: 0 });
+  });
   script(s, [
-    ["Each test set answers a different question. Settings are chosen on validation only, so its score is not an estimate of anything. The test set is read once, at the end. All splits keep the same share of urgency levels and languages.", {}],
-    ["The test set is worded like the training data, so it flatters us. The numbers to judge us on are the kept-aside set and the real complaints.", { bold: true }],
-  ]);
+    ["Our template data had near-copies. With a random split, many test complaints were almost the same as training ones, so the score was too high.", {}],
+    ["We put similar complaints into one group and keep each group in one split. Now no test complaint has a copy in training.", { bold: true }],
+  ], { y: 4.7 });
 }
-
-// ================================================================ 5 language
 {
   const s = slide();
-  head(s, "Step 2 — language", "A model reads the spelling of each word");
-  cards(s, [["1.00", "Russian found\n(recall)", ""], ["1.00", "Kazakh found\n(recall)", ""],
-            ["0.82", "mixed sentences found\n(recall)", "dark"], ["0.99", "all complaints\n(accuracy)", ""]], 1.55, 1.8);
-  note(s, "measured on validation, 958 complaints   ·   «қызуым бар, давление скачет» → mixed", 3.6);
+  head(s, "2 · From text to model input", "Clean → repair typos → tokens");
+  bullets(s, [
+    ["1  Clean:", "lower-case, keep Russian and Kazakh letters"],
+    ["2  Fix typos:", "«балит галава» → «болит голова»"],
+    ["3a Baseline:", "pieces of 3–5 letters → TF-IDF vector"],
+    ["3b Transformer:", `subword tokens → token IDs (max ${TOK.max_length})`],
+    ["", "padding + attention mask (1 = token, 0 = pad)"],
+  ], { y: 1.5, w: 6.9, fs: 13, gap: 0.5 });
+  const t = TOK.tokens.slice(0, 11), ids = TOK.input_ids.slice(0, 11);
+  s.addText(`«${TOK.text}»`, { x: M + 7.1, y: 1.45, w: 4.4, h: 0.35, fontFace: MONO, fontSize: 10, color: INK, isTextBox: true, margin: 0 });
+  s.addTable([["token", "id", "mask"].map((h) => ({ text: h, options: { bold: true, color: MUTED, fontSize: 9.5, fontFace: BODY } })),
+    ...t.map((tk, i) => [tk, String(ids[i]), "1"].map((v, j) => ({ text: v, options: { fontFace: j === 0 ? MONO : BODY, fontSize: 9.5, color: INK, fill: { color: CARD } } })))],
+  { x: M + 7.1, y: 1.85, w: 4.4, colW: [2.0, 1.4, 1.0], rowH: 0.2, border: { type: "solid", color: PAPER, pt: 1 } });
   script(s, [
-    ["The language is detected word by word. A small model learned what Russian and Kazakh spelling looks like — which letter sequences occur — so «давление» is recognised as Russian even though every one of its letters also exists in Kazakh.", {}],
-    ["Russian and Kazakh are told apart perfectly. Sentences that mix both are the hard case: 82 percent are recognised as mixed. For extracting facts a looser check is used, so a Russian fragment inside a Kazakh sentence still goes through the Russian extractor.", { bold: true }],
-  ]);
+    ["We clean the text and fix typos. The baseline cuts words into small letter pieces. The Transformer turns text into subword tokens and numbers — token IDs.", {}],
+    ["Short texts in a batch are padded; the attention mask tells the model which tokens are real.", { bold: true }],
+  ], { y: 4.85 });
 }
 
-// ================================================================ 6 fact layer
+// ======================================================= 3 · ARCHITECTURE (2 min)
 {
   const s = slide();
-  head(s, "Step 3 — the facts", "It shows what the decision rests on");
-  card(s, M, 1.5, 11.5, 0.55, CARD);
-  s.addText("«второй день болит горло, температуры нет»", { x: M + 0.3, y: 1.5, w: 11, h: 0.55,
-    fontFace: MONO, fontSize: 13.5, color: INK, isTextBox: true, margin: 0, valign: "middle" });
-  [["what hurts", "боль"], ["where", "горло"], ["how long", "второй день"], ["denies", "температура"]]
-    .forEach(([k, v], i) => {
-      const x = M + i * 2.9;
-      s.addText(k.toUpperCase(), { x, y: 2.2, w: 2.7, h: 0.25, fontFace: BODY, fontSize: 9.5,
-        bold: true, color: FAINT, charSpacing: 1.2, isTextBox: true, margin: 0 });
-      s.addText(v, { x, y: 2.45, w: 2.7, h: 0.45, fontFace: HEAD, fontSize: 18, bold: true,
-        color: INK, isTextBox: true, margin: 0 });
-    });
-  s.addText([
-    { text: "Gold standard, 60 complaints:  ", options: { bold: true, color: INK } },
-    { text: "symptoms precision 0.95 · recall 0.54     body parts 0.95 · 0.88     duration 16 of 22", options: { color: MUTED } },
-  ], { x: M, y: 3.25, w: 11.5, h: 0.4, fontFace: BODY, fontSize: 13, isTextBox: true, margin: 0 });
-  note(s, "Russian: dictionary forms (pymorphy3) · Kazakh: stems and endings · typos repaired first", 3.7);
+  head(s, "3 · Models", "Baseline vs Transformer — same data, same splits");
+  const col = (x, title, rows, dark) => {
+    card(s, x, 1.45, 5.6, 2.75, dark ? INK : CARD);
+    s.addText(title, { x: x + 0.25, y: 1.55, w: 5.1, h: 0.4, fontFace: HEAD, fontSize: 16, bold: true, color: dark ? PAPER : INK, isTextBox: true, margin: 0 });
+    rows.forEach((r, i) => s.addText(r, { x: x + 0.25, y: 2.05 + i * 0.4, w: 5.2, h: 0.38, fontFace: BODY, fontSize: 12.5,
+      color: dark ? ON_DARK : MUTED, isTextBox: true, margin: 0 }));
+  };
+  col(M, "Baseline", ["TF-IDF on letter pieces", "→ logistic regression (urgency)", "→ linear SVM (doctor)", "one setting: C, chosen on validation", "trains in seconds"], false);
+  col(M + 5.9, "Transformer (multilingual-e5-small)", ["token IDs → embeddings (frozen)", "→ 12 Transformer layers (self-attention)", "→ average → linear layer → softmax", "loss: cross-entropy", `${f2(H.ut.trainable_parameters / 1e6)} M of ${f2(H.ut.total_parameters / 1e6)} M weights trained`], true);
   script(s, [
-    ["For every complaint the system pulls out what hurts, where, for how long, and what the patient denies. «Температуры нет» is recognised as denied, not as a symptom. The point is not accuracy: a doctor can check what the decision rests on.", {}],
-    ["Checked against 60 complaints we annotated by hand: of the symptoms it reports, 95 percent are right; of all symptoms in the text, it finds 54 percent. It is right about what it says and silent about half of what is there — people describe symptoms in hundreds of ways.", { bold: true }],
+    ["The baseline is a classic strong method for short texts. The Transformer is a pretrained multilingual model that also knows Kazakh; we add a small output layer and fine-tune it.", {}],
+    ["We did not assume the Transformer is better — we tested both on the same split.", { bold: true }],
   ]);
 }
 
-// ================================================================ 7 urgency
+// ======================================================= 4 · TRAINING (2 min)
 {
   const s = slide();
-  head(s, "Step 4 — urgency", "Pieces of words, then a logistic regression");
-  table(s, ["", "validation", "test", "kept aside"], [
-    ["urgency, macro F1", "0.988", "0.983", "0.757"],
-    ["emergencies caught (recall)", "0.982", "0.982", "0.791"],
-  ], { colW: [4.3, 2.4, 2.4, 2.4], y: 1.6 });
-  note(s, "kept aside, by language:  Russian 0.73 · Kazakh 0.77 · mixed 0.93", 2.85);
-  note(s, "text → pieces of 3–5 letters (TF-IDF) → logistic regression · setting chosen by emergency recall", 3.3);
+  head(s, "4 · Training", "Settings — all in configs/*.json");
+  table(s, ["", "Transformer", "Baseline"], [
+    ["optimiser", `AdamW, learning rate ${CF.ut.lr}`, "lbfgs / liblinear solver"],
+    ["schedule", "warm-up, then linear decay", "—"],
+    ["batch · epochs", `${CF.ut.batch_size} · up to ${CF.ut.max_epochs} (urgency), ${CF.dt.max_epochs} (doctor)`, "—"],
+    ["stop rule", "early stopping on validation macro F1", "C from a grid, best on validation"],
+    ["regularisation", "dropout, weight decay, frozen embeddings", "L2 (C)"],
+    ["time (CPU, no GPU)", `${mins(H.ut.train_seconds)} (urgency) · ${mins(H.dt.train_seconds)} (doctor)`, `${mins(H.ub.train_seconds)} · ${mins(H.db.train_seconds)}`],
+    ["seed", String(CF.ut.seed), String(CF.ut.seed)],
+  ], { colW: [2.4, 5.4, 3.7], fs: 12.5, rowH: 0.37 });
   script(s, [
-    ["The text is cut into pieces of three to five letters, each piece weighted by how telling it is, and a logistic regression gives a probability for each urgency level. Its setting was chosen on validation by one criterion: catch as many emergencies as possible.", {}],
-    ["Judge it on the kept-aside set: 0.76 overall, and 79 percent of emergencies caught on wording it has never seen. The 0.98 on the test set is mostly recognition of familiar phrasing.", { bold: true }],
-  ]);
+    ["The Transformer is trained with AdamW and a small learning rate, so the pretrained knowledge is not destroyed. After every epoch we check validation and keep the best checkpoint.", {}],
+    ["Everything ran on a laptop CPU, i5-11400H, 16 GB RAM. Seeds are fixed.", { bold: true }],
+  ], { y: 4.75 });
 }
-
-// ================================================================ 8 confusion matrix
 {
   const s = slide();
-  head(s, "Step 4 — where the mistakes go", "The confusion matrix, kept-aside set");
-  const hdr = { bold: true, color: MUTED, fontSize: 11, fontFace: BODY, align: "center" };
-  const cell = (v, diag) => ({ text: String(v), options: { fontFace: HEAD, fontSize: 18, bold: true,
-    align: "center", color: diag ? PAPER : INK, fill: { color: diag ? INK : CARD } } });
-  s.addTable([
-    [{ text: "true ↓   predicted →", options: hdr }, { text: "routine", options: hdr },
-     { text: "urgent", options: hdr }, { text: "emergency", options: hdr }],
-    [{ text: "routine (268)", options: hdr }, cell(178, true), cell(85), cell(5)],
-    [{ text: "urgent (251)", options: hdr }, cell(40), cell(200, true), cell(11)],
-    [{ text: "emergency (163)", options: hdr }, cell(4), cell(30), cell(129, true)],
-  ], { x: M, y: 1.5, w: 7.2, colW: [2.1, 1.7, 1.7, 1.7], rowH: 0.6, border: { type: "solid", color: PAPER, pt: 2 } });
-  s.addText([
-    { text: "Recall = along a row\n", options: { bold: true, color: INK } },
-    { text: "129 of 163 emergencies caught = 0.79\n\n", options: { color: MUTED } },
-    { text: "Precision = down a column\n", options: { bold: true, color: INK } },
-    { text: "129 of 145 alarms correct = 0.89", options: { color: MUTED } },
-  ], { x: M + 7.6, y: 1.6, w: 3.9, h: 2.3, fontFace: BODY, fontSize: 13, isTextBox: true, margin: 0, valign: "top" });
+  head(s, "4 · Learning curves", "Loss goes down; we keep the best epoch");
+  s.addImage({ path: IMG("results/curves_both.png"), x: M, y: 1.38, w: 6.25, h: 3.5 });
+  bullets(s, [
+    ["urgency:", `best epoch ${H.ut.best_epoch} · val F1 ${f3(H.ut.best_val_macro_f1)}`],
+    ["doctor:", `best epoch ${H.dt.best_epoch} · val F1 ${f3(H.dt.best_val_macro_f1)}`],
+    ["overfitting =", "train loss down, validation loss up"],
+    ["test set:", "never used here"],
+  ], { x: M + 6.55, y: 1.6, w: 4.95, fs: 13, gap: 0.6 });
   script(s, [
-    ["Rows are the truth, columns are what the system said; the dark diagonal is correct. Of 163 real emergencies, 129 were caught, 30 called urgent, 4 routine. Of 145 emergency alarms, 129 were right.", {}],
-    ["Almost all mistakes are between neighbouring levels: routine and urgent are confused 125 times, emergency and routine only 9. The most dangerous cell — an emergency called routine — holds 4 of 682.", { bold: true }],
-  ]);
+    ["Blue is training, orange is validation. Training loss always goes down; validation loss shows overfitting — if it starts to rise, the model memorises.", {}],
+    ["We keep the epoch with the best validation score, not the last one.", { bold: true }],
+  ], { y: 5.05 });
 }
 
-// ================================================================ 9 safety layer
+// ======================================================= 5 · EVALUATION (2 min)
 {
   const s = slide();
-  head(s, "The safety layer", "Danger phrases can only raise urgency");
-  cards(s, [["0.98", "emergencies caught\nby the model (validation)", "dark"],
-            ["0.72", "caught by the danger\nphrases alone", ""],
-            ["0.75", "precision of the\ndanger phrases alone", ""]], 1.55, 1.85);
-  note(s, "patterns on word stems, Russian and Kazakh: «потерял сознание», «есінен танып қалды», «отдает в левую руку» …", 3.6);
+  head(s, "5 · Results on the test set", "Macro F1 — higher is better");
+  const pick = (k) => ({ urgency: U[k], doctor: D[k] });
+  const row = (name, m) => [name, f3(m.urgency.test.macro_f1), f3(m.urgency.external.macro_f1), f3(m.urgency.external.emergency_recall),
+    f3(m.doctor.test.macro_f1), f3(m.doctor.test_rumedtop3.macro_f1), f3(m.doctor.test_medqa.macro_f1)];
+  table(s, ["model", "urgency\ntest", "urgency\nnew wording", "emergencies caught\n(new wording)", "doctor\nall test", "doctor\nreal notes", "doctor\nforum"], [
+    row("always the biggest class", pick("majority")), row("TF-IDF baseline", pick("baseline")), row("fine-tuned Transformer", pick("transformer")),
+  ], { colW: [2.8, 1.45, 1.45, 1.45, 1.45, 1.45, 1.45], fs: 15, rowH: 0.55, strongRow: 2 });
+  note(s, `test sizes: urgency ${num(U.transformer.test.n)} / new wording ${num(U.transformer.external.n)} · doctor ${num(D.transformer.test.n)} (real notes ${num(D.transformer.test_rumedtop3.n)}, forum ${num(D.transformer.test_medqa.n)}) · 95% intervals in Appendix`, 3.7);
+  const dT = D.transformer.test.macro_f1, dB = D.baseline.test.macro_f1, uT = U.transformer.external.macro_f1, uB = U.baseline.external.macro_f1;
   script(s, [
-    ["The danger phrases are patterns on word stems in both languages — loss of consciousness, chest pain into the arm, trouble breathing. If one fires, urgency becomes emergency; it can never be lowered.", {}],
-    ["Measured on their own, the phrases catch 72 percent of emergencies; the model catches 98. So the model carries the safety, and the phrases are a backstop for the cases it misses. They raise some false alarms — for triage that is the right direction.", { bold: true }],
-  ]);
+    [`Urgency: the Transformer ${uT > uB && U.transformer.test.macro_f1 > U.baseline.test.macro_f1 ? "is ahead on both sets" : "is not ahead everywhere"} (${f3(uT)} vs ${f3(uB)} on new wording) and catches more emergencies. Doctor: ${overlap(D.transformer.test, D.baseline.test) ? "a tie — the 95% intervals overlap" : (dT > dB ? "the Transformer wins" : "the baseline wins")} (${f3(dT)} vs ${f3(dB)}), and the baseline is about ${Math.round(D.transformer.latency_ms_per_complaint / D.baseline.latency_ms_per_complaint)}× faster.`, { bold: true }],
+    ["Our own test set looks like training, so its numbers are high for every model; the fair numbers are “new wording” and the real data.", {}],
+  ], { y: 4.6 });
+}
+{
+  const s = slide();
+  head(s, "5 · Where the mistakes go", "Urgency, complaints in new wording");
+  s.addImage({ path: IMG("results/confusion_urgency_transformer_external.png"), x: M, y: 1.35, w: 4.0, h: 3.52 });
+  const pc = U.transformer.external.per_class, cm = U.transformer.external.confusion_matrix;
+  table(s, ["class", "precision", "recall", "F1"], ["routine", "urgent", "emergency"].map((c) => [c, f2(pc[c].precision), f2(pc[c].recall), f2(pc[c].f1)]),
+    { x: M + 4.4, y: 1.5, w: 7.1, colW: [2.3, 1.6, 1.6, 1.6], fs: 14, rowH: 0.45, strongRow: 2 });
+  s.addText(`emergency called routine: ${cm[2][0]} of ${pc.emergency.support}   ·   emergency called urgent: ${cm[2][1]}`,
+    { x: M + 4.4, y: 3.35, w: 7.1, h: 0.35, fontFace: BODY, fontSize: 12, italic: true, color: FAINT, isTextBox: true, margin: 0 });
+  script(s, [
+    ["Rows are the truth, columns are the answer. Most mistakes are between neighbours — routine and urgent.", {}],
+    [`The dangerous mistake, an emergency called routine, happened ${cm[2][0]} times out of ${pc.emergency.support}.`, { bold: true }],
+  ], { y: 4.95 });
+}
+{
+  const s = slide();
+  head(s, "5 · Error examples", "What the model gets right and wrong");
+  const rows = [...EX.urgency.correct.slice(0, 2).map((e) => ["✓", e.text, e.true, e.pred, f2(e.conf)]),
+                ...EX.urgency.wrong_confident.slice(0, 2).map((e) => ["✗", e.text, e.true, e.pred, f2(e.conf)]),
+                ...EX.doctor.wrong_confident.slice(0, 2).map((e) => ["✗", e.text, en(e.true), en(e.pred), f2(e.conf)])];
+  s.addTable([["", "complaint", "true", "predicted", "conf."].map((h) => ({ text: h, options: { bold: true, color: MUTED, fontSize: 10, fontFace: BODY } })),
+    ...rows.map((r) => r.map((v, j) => ({ text: String(v).slice(0, 95), options: { fontFace: BODY, fontSize: j === 1 ? 10 : 11,
+      color: j === 0 ? (v === "✓" ? "1E8449" : "C0392B") : INK, bold: j === 0, fill: { color: CARD } } })))],
+  { x: M, y: 1.35, w: W - 2 * M, colW: [0.35, 7.4, 1.35, 1.35, 1.05], rowH: 0.4, border: { type: "solid", color: PAPER, pt: 2 } });
+  const top = EX.doctor.pairs[0];
+  script(s, [
+    [`The most common doctor mistake: ${en(top[0])} → ${en(top[1])} (${top[2]} times). These confusions make medical sense — the same symptom can belong to both.`, {}],
+    ["To investigate a mistake we look at similar training complaints, the extracted facts, and whether the label itself is right.", { bold: true }],
+  ], { y: 4.85 });
 }
 
-// ================================================================ 10 doctor
+// ======================================================= 6 · DEMO & CONCLUSION (1.5 min)
+{
+  const s = slide();
+  head(s, "6 · Live demo", "Text → tokens → prediction → confidence");
+  s.addImage({ path: IMG("scripts/demo_screenshot.png"), x: M, y: 1.35, w: 4.6, h: 2.96 });
+  bullets(s, [
+    ["1", "a mixed Kazakh–Russian emergency"],
+    ["2", "open “how text becomes model input”: tokens, IDs, mask"],
+    ["3", "switch Transformer ↔ baseline"],
+    ["4", "a real clinic note → cardiologist"],
+    ["5", "your own complaint"],
+  ], { x: M + 4.9, y: 1.5, w: 6.6, fs: 13, gap: 0.55 });
+  script(s, [
+    ["The demo uses the same trained models as the results table. It shows the tokens, the probabilities, the confidence, and the facts the decision is based on.", {}],
+    [`One complaint takes about ${Math.round(U.transformer.latency_ms_per_complaint)} ms with the Transformer and under 1 ms with the baseline.`, { bold: true }],
+  ], { y: 4.6 });
+  s.addNotes("Start before the talk: streamlit run app.py (first load ~30 s). Use the example buttons, then take one complaint from the instructor.");
+}
 {
   const s = slide(true);
-  head(s, "Step 5 — the doctor", "Eleven doctors, and «not sure → therapist»", true);
-  cards(s, [["0.78", "macro F1 on 817 real\ncomplaints, 11 doctors", ""],
-            ["0.80", "our kept-aside set\n(our six doctors)", ""],
-            ["0.98", "our validation", "grey"]], 1.55, 1.85, true);
-  note(s, "best: gynaecologist 0.93 · dermatologist 0.86 · endocrinologist 0.86 · urologist 0.83    hardest: therapist 0.64", 3.6, true);
+  head(s, "6 · Conclusion", "What we built and what is next", true);
+  bullets(s, [
+    ["Built:", `a full pipeline on ${num(DC.total_complaints)} complaints — data, fair split, two models, evaluation, demo`],
+    ["Result:", `urgency — Transformer better (emergencies caught ${f2(U.transformer.external.emergency_recall)} vs ${f2(U.baseline.external.emergency_recall)}); doctor — a tie, baseline faster`],
+    ["Hardest part:", "near-copies in template data — fixed with group splits"],
+    ["Limitation:", "urgency is not tested on real patients (no labelled data exists)"],
+    ["Next:", "a doctor labels urgency on real complaints; more Kazakh data"],
+  ], { y: 1.5, fs: 14, gap: 0.55, dark: true });
   script(s, [
-    ["A linear SVM chooses among eleven doctors: the six from our data, plus orthopedist, rheumatologist, endocrinologist, gynaecologist and urologist, learned from real complaints. When the gap between the top two doctors is small, the system does not guess — the patient goes to a therapist first.", {}],
-    ["On 817 real complaints it has never seen, macro F1 is 0.78. Specialties with their own vocabulary are easiest; the therapist is hardest, because it has no symptom profile of its own. Most confusion is between neurologist and orthopedist — back pain into the leg, which polyclinics also send to both.", { bold: true }],
-  ], true);
+    ["We built a two-task triage model for Russian and Kazakh, with a fair evaluation and a working demo.", { bold: true }],
+    ["The next step is clinical: real complaints with urgency labelled by a doctor.", {}],
+  ], { dark: true });
 }
 
-// ================================================================ 11 which data to train on
-{
-  const s = slide();
-  head(s, "Test — which data to train on", "Both kinds of text are needed");
-  table(s, ["doctor model trained on (six doctors)", "real complaints", "our kept-aside set"], [
-    ["our complaints only", "0.65", "0.84"],
-    ["ours + 2 137 real complaints", "0.85", "0.81"],
-    ["real complaints only", "0.86", "0.32"],
-  ], { colW: [5.3, 3.1, 3.1], strong: -1 });
-  note(s, "macro F1 · real complaints = the part of RuMedTop3 no model was trained on", 3.4);
-  script(s, [
-    ["We trained the same doctor model on three different data sets and tested each on both kinds of text. Trained on our complaints only, it gets 0.65 on real ones. Add two thousand real complaints, and it gets 0.85 — losing only three points on ours.", {}],
-    ["Trained on real notes alone, it gets 0.86 on real text and 0.32 on ours. Clinical notes and booking-form complaints are different kinds of text; a model learns the kind it is shown. That is why the final model is trained on both.", { bold: true }],
-  ]);
-}
-
-// ================================================================ 12 typos
-{
-  const s = slide();
-  head(s, "Test — typos", "«балит галава» is understood");
-  card(s, M, 1.5, 5.3, 0.6, CARD);
-  s.addText("«балит галава и тимпиратура уже неделю»", { x: M + 0.25, y: 1.5, w: 5, h: 0.6,
-    fontFace: MONO, fontSize: 12, color: INK, isTextBox: true, margin: 0, valign: "middle" });
-  s.addText("→ болит голова · температура · уже неделю", { x: M + 0.25, y: 2.2, w: 5.2, h: 0.35,
-    fontFace: BODY, fontSize: 12.5, bold: true, color: INK, isTextBox: true, margin: 0 });
-  table(s, ["a typo in every 3rd word", "no repair", "repair"], [
-    ["urgency, macro F1", "0.740", "0.764"],
-    ["emergencies caught", "0.742", "0.791"],
-  ], { x: M + 5.8, y: 1.5, w: 5.7, colW: [2.9, 1.4, 1.4], strong: 2 });
-  note(s, "on clean text the repair changes nothing · its dictionary comes from the training data only · Kazakh is never changed", 3.4);
-  script(s, [
-    ["We added a typo to every third word of the kept-aside set. The models barely notice — they read pieces of words — but the fact layer and the danger phrases match whole words, so a spelling repair runs first: an unknown word becomes the nearest known one.", {}],
-    ["With the repair, urgency and emergency recall return to their clean-text level, and on clean text nothing changes. Kazakh words are never touched — «танауым», nose, must not become «тамағым», throat.", { bold: true }],
-  ]);
-}
-
-// ================================================================ 13 simple vs embeddings
-{
-  const s = slide();
-  head(s, "Test — a bigger model", "Pieces of words vs sentence embeddings");
-  table(s, ["kept-aside set", "pieces of words (ours)", "e5 embeddings"], [
-    ["urgency, macro F1", "0.757", "0.708"],
-    ["emergencies caught", "0.791", "0.816"],
-    ["doctor, macro F1 (six doctors)", "0.840", "0.755"],
-  ], { colW: [4.7, 3.4, 3.4] });
-  note(s, "e5-small: a multilingual model that turns a whole sentence into a vector of meaning", 3.4);
-  script(s, [
-    ["We compared our models with sentence embeddings — a multilingual model that represents meaning rather than spelling. Expectation: meaning should not care how a complaint is worded.", {}],
-    ["On urgency and on choosing the doctor, our simpler models win. Our complaints are built from set phrases, so exact words are the strongest clue, and embeddings abstract them away. Embeddings win on catching emergencies and on Kazakh — where exact words help least.", { bold: true }],
-  ]);
-}
-
-// ================================================================ 14 limitations
-{
-  const s = slide();
-  head(s, "Limitations", "What this system is not");
-  ["Our complaints are synthetic; no doctor and no native Kazakh speaker has reviewed them.",
-   "Urgency is not tested on real data: the real corpus has diagnoses, not urgency.",
-   "The five new doctors have no Kazakh examples.",
-   "The gold standard is 60 complaints annotated by one person.",
-   "The danger-phrase list is not a medical triage protocol.",
-  ].forEach((t, i) => {
-    const y = 1.5 + i * 0.52;
-    dot(s, i + 1, M, y, 0.36);
-    s.addText(t, { x: M + 0.55, y: y - 0.04, w: 11, h: 0.44, fontFace: BODY, fontSize: 13.5,
-      color: INK, isTextBox: true, margin: 0, valign: "middle" });
-  });
-  script(s, [
-    ["We state these ourselves. The data we wrote has not been reviewed by a doctor or a native Kazakh speaker. Urgency could not be tested on real complaints, because no public Russian or Kazakh corpus carries urgency labels.", {}],
-    ["The next step is clinical: a physician annotating urgency on real complaints, a native speaker reviewing the Kazakh, and a second annotator for the gold standard. The system does not diagnose, and it is not a replacement for a triage protocol.", { bold: true }],
-  ]);
-}
-
-// ================================================================ 15 demo
-{
-  const s = slide();
-  head(s, "Live demo", "Type a complaint, see the reasoning");
-  s.addImage({ path: path.join(__dirname, "demo_screenshot.png"), x: M, y: 1.45, w: 4.2, h: 2.7 });
-  [["«второй день болит горло, температуры нет»", "fever is denied, not a symptom"],
-   ["«кеудем қысылады, боль отдает в левую руку»", "mixed language → danger phrase → emergency"],
-   ["«боль в пояснице после подъёма тяжести»", "one of the new doctors → orthopedist"],
-   ["a real clinical note (RuMedTop3)", "blood pressure 150/100 → cardiologist"],
-  ].forEach(([t, sub], i) => {
-    const y = 1.5 + i * 0.68;
-    dot(s, i + 1, M + 4.55, y, 0.36);
-    s.addText(t, { x: M + 5.1, y: y - 0.06, w: 6.4, h: 0.3, fontFace: MONO, fontSize: 11,
-      color: INK, isTextBox: true, margin: 0 });
-    s.addText(sub, { x: M + 5.1, y: y + 0.24, w: 6.4, h: 0.28, fontFace: BODY, fontSize: 11,
-      color: MUTED, isTextBox: true, margin: 0 });
-  });
-  script(s, [
-    ["The demo runs the notebook's own code, so what you see is exactly what was measured. It shows the urgency, the doctor, how sure the models are, and the facts the decision rests on.", {}],
-    ["Four clicks: a denied symptom, a mixed-language emergency raised by a danger phrase, one of the new doctors, and a real clinical note. English is refused on purpose — the models never saw it.", { bold: true }],
-  ]);
-  s.addNotes("Start the app BEFORE the talk (run_demo.bat): the first load trains the models, about 30 s. Use the example buttons.");
-}
-
-// ================================================================ APPENDIX
+// ======================================================= APPENDIX
 {
   const s = slide(true);
-  s.addText("Appendix", { x: M, y: 1.9, w: 9.4, h: 1.0, fontFace: HEAD, fontSize: 46,
-    bold: true, color: PAPER, isTextBox: true, margin: 0 });
-  s.addText("Backup slides — open when a question comes", { x: M, y: 2.95, w: 10, h: 0.45,
-    fontFace: BODY, fontSize: 17, color: ON_DARK, isTextBox: true, margin: 0 });
-  script(s, [
-    ["A — precision and recall   ·   B — F1 and macro F1   ·   C — how the models work   ·   D — words of the fact layer", { bold: true }],
-    ["Numbers are for the urgency model on the kept-aside set (682 complaints), unless a slide says otherwise.", {}],
-  ], true);
+  s.addText("Appendix", { x: M, y: 1.9, w: 9.4, h: 1.0, fontFace: HEAD, fontSize: 44, bold: true, color: PAPER, isTextBox: true, margin: 0 });
+  s.addText("For questions", { x: M, y: 2.95, w: 10, h: 0.45, fontFace: BODY, fontSize: 17, color: ON_DARK, isTextBox: true, margin: 0 });
+  script(s, [["A metrics · B doctor per class · C baseline tuning · D extra components · E limits · F typos · G data card · H all numbers", { bold: true }]], { dark: true });
 }
-
-// ---------------------------------------------------------------- A
 {
   const s = slide();
-  head(s, "Appendix A — precision and recall", "Two questions about the same alarm");
-  card(s, M, 1.55, 5.5, 2.4, CARD);
-  s.addText("RECALL — of the real emergencies, how many did we catch?", { x: M + 0.3, y: 1.7,
-    w: 5.0, h: 0.5, fontFace: BODY, fontSize: 11, bold: true, color: MUTED, isTextBox: true, margin: 0 });
-  s.addText("129 / 163 = 0.79", { x: M + 0.3, y: 2.25, w: 5.0, h: 0.7, fontFace: HEAD, fontSize: 30,
-    bold: true, color: INK, isTextBox: true, margin: 0 });
-  s.addText("34 missed: 30 called “urgent”, 4 “routine”", { x: M + 0.3, y: 3.05, w: 5.0,
-    h: 0.4, fontFace: BODY, fontSize: 12, color: MUTED, isTextBox: true, margin: 0 });
-  card(s, M + 5.9, 1.55, 5.6, 2.4, INK);
-  s.addText("PRECISION — when we said “emergency”, how often were we right?", { x: M + 6.2,
-    y: 1.7, w: 5.1, h: 0.5, fontFace: BODY, fontSize: 11, bold: true, color: ON_DARK, isTextBox: true, margin: 0 });
-  s.addText("129 / 145 = 0.89", { x: M + 6.2, y: 2.25, w: 5.0, h: 0.7, fontFace: HEAD, fontSize: 30,
-    bold: true, color: PAPER, isTextBox: true, margin: 0 });
-  s.addText("16 false alarms: 5 routine, 11 urgent", { x: M + 6.2, y: 3.05, w: 5.0, h: 0.4,
-    fontFace: BODY, fontSize: 12, color: ON_DARK, isTextBox: true, margin: 0 });
+  head(s, "Appendix A — precision, recall, F1", "Two questions about the same alarm");
+  const pc = U.transformer.external.per_class.emergency, cm = U.transformer.external.confusion_matrix;
+  const caught = cm[2][2], real = cm[2].reduce((a, b) => a + b, 0), alarms = cm[0][2] + cm[1][2] + cm[2][2];
+  cards(s, [
+    [`${caught} / ${real} = ${f2(pc.recall)}`, "RECALL — of real emergencies,\nhow many did we catch?", ""],
+    [`${caught} / ${alarms} = ${f2(pc.precision)}`, "PRECISION — of our emergency alarms,\nhow many were right?", "dark"],
+    [f2(pc.f1), "F1 = 2·P·R / (P + R)\nlow if either is low", ""],
+  ]);
   script(s, [
-    ["Recall: of all patients who really were emergencies, what share did we catch — 129 of 163, 0.79. Precision: when the system raised the alarm, how often was it right — 129 of 145, 0.89.", {}],
-    ["For triage, recall on emergencies matters most: a missed emergency can cost a life, a false alarm costs a trip. That is why the urgency model's setting was chosen by emergency recall. Raising the alarm more often lifts recall and lowers precision — the danger phrases make exactly that trade.", { bold: true }],
+    ["Macro F1 = F1 for each class, then the simple average: every class counts the same. Weighted F1 gives big classes more weight; micro F1 equals accuracy here.", {}],
+    ["We use macro F1 because classes are imbalanced, and emergency recall because a missed emergency is the worst error. 95% intervals: 1 000 bootstrap resamples of the test set.", { bold: true }],
   ]);
 }
-
-// ---------------------------------------------------------------- B
 {
   const s = slide();
-  head(s, "Appendix B — F1 and macro F1", "One number that punishes the weaker side");
-  s.addText("F1  =  2 × precision × recall  /  (precision + recall)", { x: M, y: 1.55, w: 11.5,
-    h: 0.5, fontFace: MONO, fontSize: 17, bold: true, color: INK, isTextBox: true, margin: 0 });
-  cards(s, [["0.727", "routine", ""], ["0.707", "urgent", ""], ["0.838", "emergency", ""],
-            ["0.757", "macro F1 = the average", "dark"]], 2.25, 1.6);
-  script(s, [
-    ["F1 combines precision and recall. It is a harmonic mean, so it stays low when either is low: precision 1.0 with recall 0.1 gives F1 of only 0.18. Macro F1 is F1 per class, then averaged with equal weight: (0.727 + 0.707 + 0.838) / 3 = 0.757.", {}],
-    ["Emergencies are only 12 percent of our training data. Accuracy counts every patient equally, so the rare, expensive class can be badly missed while accuracy barely moves. Macro F1 gives it equal weight — that is why we report it.", { bold: true }],
+  head(s, "Appendix B — doctor, per class", "Transformer, all test complaints");
+  s.addImage({ path: IMG("results/confusion_doctor_transformer.png"), x: M, y: 1.3, w: 3.55, h: 3.55 });
+  table(s, ["doctor", "precision", "recall", "F1", "n"], dtPC.map(([c, v]) => [en(c), f2(v.precision), f2(v.recall), f2(v.f1), String(v.support)]),
+    { x: M + 3.85, y: 1.33, w: 4.6, colW: [1.7, 0.75, 0.7, 0.7, 0.75], fs: 10, rowH: 0.27 });
+  bullets(s, EX.doctor.pairs.slice(0, 5).map(([t, p, n]) => [`${en(t)} → ${en(p)}:`, `${n}`]), { x: M + 8.75, y: 1.45, w: 2.9, fs: 11, gap: 0.45 });
+  const worst = dtPC[dtPC.length - 1][0];
+  script(s, [[`Best: ${en(dtPC[0][0])} ${f2(dtPC[0][1].f1)}. Hardest: ${en(worst)} ${f2(dtPC[dtPC.length - 1][1].f1)}${worst === "терапевт" ? " — it has no symptoms of its own" : " — the smallest class, and joint pain overlaps with orthopedics"}. Abstain rule: below confidence ${f2(D.transformer.abstain.threshold)} (chosen on validation) the patient goes to a therapist; ${pct(D.transformer.abstain.test_answered)} answered, accuracy ${f2(D.transformer.abstain.test_accuracy_when_answering)}.`, {}]], { y: 4.95 });
+}
+{
+  const s = slide();
+  head(s, "Appendix C — baseline tuning and learning curve", "C chosen on validation only");
+  s.addImage({ path: IMG("results/learning_curve_urgency.png"), x: M, y: 1.4, w: 4.9, h: 3.33 });
+  table(s, ["C (urgency)", "val F1"], H.ub.grid.map((g) => [String(g.C), f3(g.val_macro_f1)]),
+    { x: M + 5.2, y: 1.45, w: 2.9, colW: [1.4, 1.5], fs: 11, rowH: 0.3, strongRow: H.ub.grid.findIndex((g) => g.C === H.ub.best_C) });
+  table(s, ["C (doctor)", "val F1"], H.db.grid.map((g) => [String(g.C), f3(g.val_macro_f1)]),
+    { x: M + 8.4, y: 1.45, w: 2.9, colW: [1.4, 1.5], fs: 11, rowH: 0.3, strongRow: H.db.grid.findIndex((g) => g.C === H.db.best_C) });
+  script(s, [["Training F1 stays near 1, validation grows with more data and flattens: some variance, and more of the same data would help little.", {}]], { y: 4.95 });
+}
+{
+  const s = slide();
+  head(s, "Appendix D — extra components", "Around the classifiers");
+  const L = COMP.language_id_validation.learned, NG = COMP.ner_gold.symptoms, DP = COMP.danger_phrases_validation;
+  cards(s, [
+    [f2(L.recall_mixed), `language ID: mixed sentences found\n(ru ${f2(L.recall_ru)}, kk ${f2(L.recall_kk)})`, ""],
+    [`${f2(NG.precision)} / ${f2(NG.recall)}`, "facts: symptom precision / recall\n(60 hand-labelled complaints)", ""],
+    [f2(DP.recall), `danger phrases alone: emergency recall\n(precision ${f2(DP.precision)}); only RAISE urgency`, ""],
   ]);
+  script(s, [["Measured in the notebook on validation. The fact extractor shows what the decision rests on; danger phrases can only raise urgency, never lower it.", {}]]);
+}
+{
+  const s = slide();
+  head(s, "Appendix E — what the numbers do not show", "Limits");
+  bullets(s, [
+    ["Urgency on real patients:", "not measured — no public data has urgency labels"],
+    ["Clinical correctness:", "labels come from templates, ICD codes and forum sections, not doctors"],
+    ["Our data:", "synthetic, not reviewed by a doctor or a native Kazakh speaker"],
+    ["New doctors:", "no Kazakh examples"],
+    ["Fact extractor:", "gold standard of only 60 complaints, one annotator"],
+  ], { y: 1.5, fs: 14, gap: 0.55 });
+}
+{
+  const s = slide();
+  head(s, "Appendix F — typos", "A typo in every third word (notebook models)");
+  const T = COMP.typos_external_30pct;
+  table(s, ["", "clean", "typos", "typos + repair"], [
+    ["urgency macro F1", f3(T.clean.urgency_f1), f3(T.no_repair.urgency_f1), f3(T.repair.urgency_f1)],
+    ["emergency recall", f3(T.clean.emergency_recall), f3(T.no_repair.emergency_recall), f3(T.repair.emergency_recall)],
+    ["doctor macro F1", f3(T.clean.doctor_f1), f3(T.no_repair.doctor_f1), f3(T.repair.doctor_f1)],
+  ], { colW: [3.1, 2.8, 2.8, 2.8], fs: 14, rowH: 0.45 });
+}
+{
+  const s = slide();
+  head(s, "Appendix G — data card", "After de-duplication and the leakage filter");
+  const order = ["ours", "ours_holdout", "rumedtop3", "medqa"];
+  table(s, ["source", "train", "val", "test", "external"], order.map((o) => [o, ...["train", "val", "test", "external"].map((sp) => num(bs[`${o}/${sp}`] || 0))]),
+    { colW: [3.3, 2.05, 2.05, 2.05, 2.05], fs: 14, rowH: 0.45 });
+  note(s, `removed as near-copies of training text: ${Object.entries(leakRemoved).map(([k, v]) => `${k} ${v}`).join(" · ")}`, 3.95);
+}
+{
+  const s = slide();
+  head(s, "Appendix H — all numbers", "Every model on every held-out set, with 95% interval");
+  const rows = [];
+  for (const [task, T] of [["urgency", U], ["doctor", D]]) {
+    for (const m of ["baseline", "transformer"]) {
+      for (const [set, v] of Object.entries(T[m])) {
+        if (!v || v.macro_f1 === undefined) continue;
+        rows.push([`${task} · ${m}`, set, String(v.n), f3(v.accuracy), f3(v.macro_f1), ci(v)]);
+      }
+    }
+  }
+  table(s, ["model", "set", "n", "accuracy", "macro F1", "95% CI"], rows, { colW: [2.7, 2.1, 1.0, 1.5, 1.5, 2.7], fs: 10.5, rowH: 0.25, y: 1.4 });
 }
 
-// ---------------------------------------------------------------- C
+// ======================================================= DEFENCE_EN.md
 {
-  const s = slide();
-  head(s, "Appendix C — how the models work", "Pieces of words, weighted, then a line");
-  [["TF-IDF on 3–5 letter pieces", "«болит» → «бол», «оли», «лит», «боли» … A piece frequent in this complaint but rare across all complaints gets a high weight."],
-   ["Logistic regression → urgency", "A weight per piece; a probability per level. C = 2.0, chosen on validation by emergency recall; classes balanced."],
-   ["Linear SVM → doctor", "Boundaries between eleven doctors. If the gap between the top two scores is below 0.25, the answer is “therapist first”."],
-  ].forEach(([t, d], i) => {
-    const y = 1.5 + i * 0.9;
-    dot(s, i + 1, M, y + 0.03, 0.4);
-    s.addText(t, { x: M + 0.6, y, w: 3.8, h: 0.5, fontFace: HEAD, fontSize: 14, bold: true,
-      color: INK, isTextBox: true, margin: 0 });
-    s.addText(d, { x: M + 4.5, y, w: 7.0, h: 0.8, fontFace: BODY, fontSize: 11.5,
-      color: MUTED, isTextBox: true, margin: 0, valign: "top" });
-  });
-  script(s, [
-    ["The text is cut into overlapping pieces of three to five letters. TF-IDF weights each piece: high if it appears in this complaint, low if it appears in every complaint. The models are linear — they add up the weights.", {}],
-    ["Why pieces and not words: Russian and Kazakh change endings constantly, and people make typos. «болит», «болела», «балит» still share most of their pieces. The models train in seconds, and every decision can be traced to the pieces behind it.", { bold: true }],
-  ]);
-}
-
-// ---------------------------------------------------------------- D
-{
-  const s = slide();
-  head(s, "Appendix D — the fact layer", "Words we use about extraction");
-  [["Lemma", "the dictionary form: «болела», «болит» → «болеть» (pymorphy3)"],
-   ["NER", "finding named things in text — here symptoms, body parts, duration"],
-   ["Negation", "«температуры нет» → denied, not a symptom"],
-   ["Gold standard", "60 complaints annotated by hand — the answer key"],
-   ["Recall here", "of 69 real symptoms, 37 found = 0.54"],
-   ["Precision here", "of 39 symptoms reported, 37 were real = 0.95"],
-   ["Code-switching", "two languages in one sentence: «кеудем қысылады, боль отдает в руку»"],
-  ].forEach(([t, d], i) => {
-    const y = 1.45 + i * 0.39;
-    s.addText(t, { x: M, y, w: 2.9, h: 0.36, fontFace: HEAD, fontSize: 13, bold: true, color: INK,
-      isTextBox: true, margin: 0, valign: "middle" });
-    s.addText(d, { x: M + 3.0, y, w: 8.5, h: 0.36, fontFace: BODY, fontSize: 12, color: MUTED,
-      isTextBox: true, margin: 0, valign: "middle" });
-  });
-  script(s, [
-    ["For Russian, each word is reduced to its dictionary form with pymorphy3; for Kazakh, where no such tool exists, stems and endings are matched. Negation is handled separately, so a denied symptom is not counted as one.", {}],
-    ["Recall 0.54 at precision 0.95: what the layer reports is almost always right, but it misses about half of what is there, because a symptom can be phrased in hundreds of ways.", { bold: true }],
-  ]);
+  const md = [
+    "# Defence script",
+    "",
+    "Generated by `scripts/build_deck.js` from the same numbers as the slides — do not edit by hand; rebuild instead.",
+    "",
+    `Deck: \`triage_project_final.pptx\`, ${pageNo} slides. The guideline structure: 1 problem (1 min) · 2 dataset & preprocessing (1.5) · 3 architecture (2) · 4 training (2) · 5 evaluation (2) · 6 demo & conclusion (1.5). Slides after "Appendix" are for questions. **Bold** = must be said.`,
+    "",
+    "Before the talk: `streamlit run app.py` (first load ~30 s), and open `results/` and `configs/` in the editor — the guidelines say examiners may ask you to show where the config, evaluation code and checkpoint are.",
+    "",
+  ];
+  for (const sp of SPEECH) {
+    md.push(`## ${String(sp.n).padStart(2, "0")} — ${sp.kicker ? sp.kicker + ": " : ""}${sp.title}`, "");
+    for (const [t, o] of sp.runs) md.push(o.bold ? `> **${t}**` : `> ${t}`, "");
+  }
+  const at = D.transformer.abstain;
+  md.push("---", "", "## Questions from the guidelines — short answers", "",
+    "**What is the task; how are inputs and targets represented?**",
+    "> Two text-classification tasks. Input: the raw complaint. Targets: an index into 3 urgency levels or 11 doctors; the model outputs a probability per class (softmax), trained with cross-entropy.", "",
+    "**How was the dataset collected, labelled, cleaned, split?**",
+    `> Ours: written from symptom templates, labelled by construction. RuMedTop3: real notes, ICD-10 code mapped to a doctor code by code. Forum: real questions, section mapped to a doctor. Cleaned with clean_text, exact duplicates removed, ${num(DC.total_complaints)} complaints in total. Split ≈ 70/15/15 by near-duplicate groups, stratified.`, "",
+    "**How did you prevent leakage?**",
+    `> Near-duplicates (char 3–5-gram cosine ≥ 0.8) are grouped and a group stays in one split; any evaluation text ≥ 0.8 to any training text is removed — including ${rumedLeak} that sat inside RuMedTop3's own split. With a random split ${pct(leak.random_split["share_ge_0.8"])} of our test complaints had such a twin; now ${pct(leak.group_split["share_ge_0.8"])}. Choices are made on validation; evaluate.py reads test once.`, "",
+    "**What does your tokenizer do? Token IDs, padding, truncation, attention masks.**",
+    `> XLM-R SentencePiece splits text into subword pieces from a ${num(TOK.vocab_size)}-entry vocabulary and maps each to an integer ID; <s> and </s> mark start and end. Sequences longer than ${TOK.max_length} tokens are truncated; a batch is padded with <pad> to its longest sequence; the attention mask is 1 for real tokens and 0 for padding, so attention and mean pooling ignore the padding. The baseline has no tokenizer: character n-grams → TF-IDF.`, "",
+    "**Explain the architecture.**",
+    `> Token embeddings (frozen) → 12 Transformer encoder layers (multi-head self-attention, 12 heads, + feed-forward, hidden size 384) → mean of the last hidden states over the attention mask → dropout 0.1 → linear layer to K classes → softmax. ${f2(H.ut.total_parameters / 1e6)} M parameters, ${f2(H.ut.trainable_parameters / 1e6)} M trained.`, "",
+    "**Why this architecture instead of a simpler baseline?**",
+    `> We did not assume it — we compared it with TF-IDF + linear models on the same split: doctor test ${f3(D.transformer.test.macro_f1)} vs ${f3(D.baseline.test.macro_f1)}, urgency on unseen wording ${f3(U.transformer.external.macro_f1)} vs ${f3(U.baseline.external.macro_f1)}. The Transformer brings context and a tokenizer that covers Kazakh; the baseline is faster (${f2(U.baseline.latency_ms_per_complaint)} ms vs ${Math.round(U.transformer.latency_ms_per_complaint)} ms per complaint).`, "",
+    "**Which loss and optimiser, and why?**",
+    `> Cross-entropy with balanced class weights, because classes are imbalanced (emergencies ≈ ${pct(uTrain[2] / (uTrain[0] + uTrain[1] + uTrain[2]))}). AdamW (lr ${CF.ut.lr}, weight decay ${CF.ut.weight_decay}) — the standard optimiser for fine-tuning Transformers; linear warm-up then decay keeps the first updates from destroying pretrained weights.`, "",
+    "**What do the learning curves show? How do you spot over/underfitting?**",
+    `> Train loss falls every epoch. Validation loss: urgency ${H.ut.val_loss.map(f2).join(" → ")}, doctor ${H.dt.val_loss.map(f2).join(" → ")}. Overfitting = validation loss rising while training loss falls; underfitting = both high and flat. Early stopping keeps the best validation epoch.`, "",
+    "**Precision vs recall vs F1? Why macro F1?**",
+    "> Appendix A. Precision: of our alarms, how many were right. Recall: of the real cases, how many we caught. F1: their harmonic mean. Macro F1 averages classes equally, so the rare emergency class counts; weighted would favour big classes; micro equals accuracy here.", "",
+    "**Which checkpoint was selected, and how was the test set kept out?**",
+    `> The epoch with the best validation macro F1 — urgency epoch ${H.ut.best_epoch}, doctor epoch ${H.dt.best_epoch}. The confidence threshold (${f2(at.threshold)}) is also chosen on validation. Only evaluate.py touches test, once.`, "",
+    "**Training time, hardware, inference latency?**",
+    `> Intel Core i5-11400H, 6 cores, 16 GB RAM, no GPU. Urgency Transformer ${mins(H.ut.train_seconds)}, doctor Transformer ${mins(H.dt.train_seconds)}; baselines ${mins(H.ub.train_seconds)} and ${mins(H.db.train_seconds)}. Inference ≈ ${Math.round(U.transformer.latency_ms_per_complaint)} ms (Transformer) and ${f2(U.baseline.latency_ms_per_complaint)} ms (baseline) per complaint.`, "",
+    "**Show where the training config, evaluation code and checkpoint are defined.**",
+    "> configs/*.json · train.py + src/transformer.py · evaluate.py + src/metrics.py · checkpoints/<run>/ (record and hash in results/experiments.csv).", "",
+    "**Give a model failure and how you would investigate it.**",
+    `> ${EX.doctor.wrong_confident[0] ? `«${EX.doctor.wrong_confident[0].text}» — true ${en(EX.doctor.wrong_confident[0].true)}, predicted ${en(EX.doctor.wrong_confident[0].pred)} at confidence ${f2(EX.doctor.wrong_confident[0].conf)}.` : ""} Investigate: nearest training complaints, extracted facts, the tokens that drive the score, and whether the label itself is right.`, "");
+  fs.writeFileSync(path.join(ROOT, "DEFENCE_EN.md"), md.join("\n"), "utf8");
 }
 
 pres.writeFile({ fileName: OUT }).then(() => console.log("written:", OUT, "slides:", pageNo));

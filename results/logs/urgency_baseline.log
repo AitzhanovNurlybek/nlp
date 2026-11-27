@@ -1,0 +1,12 @@
+urgency_baseline: train 4466, val 934, classes 3
+C=0.5: val macro F1 0.9745
+C=1: val macro F1 0.9810
+C=2: val macro F1 0.9842
+C=5: val macro F1 0.9877
+C=10: val macro F1 0.9878
+C=20: val macro F1 0.9894
+C=50: val macro F1 0.9913
+C=100: val macro F1 0.9913
+C=200: val macro F1 0.9878
+C=500: val macro F1 0.9820
+done: best val macro F1 0.9913, 15s -> C:\Users\aitzh\OneDrive\Desktop\уроки\nlp\triage_project\checkpoints\urgency_baseline\model.joblib

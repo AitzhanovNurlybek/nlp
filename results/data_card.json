@@ -1,0 +1,197 @@
+{
+  "near_duplicate_threshold": 0.8,
+  "seed": 42,
+  "ours_exact_duplicates_removed": 13,
+  "ours_near_duplicate_groups": 4480,
+  "medqa_raw_rows": 190335,
+  "medqa_mapped_in_length_range": 79789,
+  "medqa_near_duplicate_groups": 8597,
+  "cross_source_exact_duplicates_removed": 4,
+  "leakage_filter_removed": {
+    "ours/test": 18,
+    "ours/val": 20,
+    "rumedtop3/test": 86,
+    "rumedtop3/val": 95
+  },
+  "ours_test_similarity_random_vs_group": {
+    "random_split": {
+      "n": 957,
+      "median": 0.722,
+      "max": 1.0,
+      "share_ge_0.8": 0.295,
+      "share_ge_0.9": 0.072
+    },
+    "group_split": {
+      "n": 936,
+      "median": 0.666,
+      "max": 0.8,
+      "share_ge_0.8": 0.0,
+      "share_ge_0.9": 0.0
+    }
+  },
+  "max_similarity_to_train_after_filter": {
+    "medqa/test": {
+      "n": 1292,
+      "median": 0.254,
+      "max": 0.793
+    },
+    "medqa/val": {
+      "n": 1293,
+      "median": 0.253,
+      "max": 0.719
+    },
+    "ours/test": {
+      "n": 936,
+      "median": 0.666,
+      "max": 0.8
+    },
+    "ours/val": {
+      "n": 934,
+      "median": 0.668,
+      "max": 0.798
+    },
+    "ours_holdout/external": {
+      "n": 680,
+      "median": 0.288,
+      "max": 0.728
+    },
+    "rumedtop3/test": {
+      "n": 731,
+      "median": 0.493,
+      "max": 0.798
+    },
+    "rumedtop3/val": {
+      "n": 741,
+      "median": 0.507,
+      "max": 0.798
+    }
+  },
+  "total_complaints": 21741,
+  "by_source_split": {
+    "medqa/test": 1292,
+    "medqa/train": 6025,
+    "medqa/val": 1293,
+    "ours/test": 936,
+    "ours/train": 4466,
+    "ours/val": 934,
+    "ours_holdout/external": 680,
+    "rumedtop3/test": 731,
+    "rumedtop3/train": 4643,
+    "rumedtop3/val": 741
+  },
+  "urgency_labels": {
+    "external/emergency": 161,
+    "external/routine": 268,
+    "external/urgent": 251,
+    "test/emergency": 111,
+    "test/routine": 417,
+    "test/urgent": 408,
+    "train/emergency": 523,
+    "train/routine": 2010,
+    "train/urgent": 1933,
+    "val/emergency": 111,
+    "val/routine": 420,
+    "val/urgent": 403
+  },
+  "doctor_labels": {
+    "терапевт": {
+      "train": 1565,
+      "val": 338,
+      "test": 338,
+      "external": 91
+    },
+    "кардиолог": {
+      "train": 1601,
+      "val": 319,
+      "test": 338,
+      "external": 90
+    },
+    "невролог": {
+      "train": 2216,
+      "val": 434,
+      "test": 399,
+      "external": 85
+    },
+    "гастроэнтеролог": {
+      "train": 1479,
+      "val": 300,
+      "test": 308,
+      "external": 86
+    },
+    "дерматолог": {
+      "train": 1345,
+      "val": 312,
+      "test": 263,
+      "external": 80
+    },
+    "ЛОР": {
+      "train": 1411,
+      "val": 268,
+      "test": 303,
+      "external": 87
+    },
+    "ортопед": {
+      "train": 1387,
+      "val": 234,
+      "test": 239,
+      "external": 0
+    },
+    "ревматолог": {
+      "train": 618,
+      "val": 118,
+      "test": 119,
+      "external": 0
+    },
+    "эндокринолог": {
+      "train": 1117,
+      "val": 206,
+      "test": 202,
+      "external": 0
+    },
+    "гинеколог": {
+      "train": 1026,
+      "val": 176,
+      "test": 193,
+      "external": 0
+    },
+    "уролог": {
+      "train": 846,
+      "val": 152,
+      "test": 146,
+      "external": 0
+    }
+  },
+  "languages": {
+    "medqa/ru": 8610,
+    "ours/kk": 1038,
+    "ours/mixed": 318,
+    "ours/ru": 4980,
+    "ours_holdout/kk": 149,
+    "ours_holdout/mixed": 60,
+    "ours_holdout/ru": 471,
+    "rumedtop3/ru": 6115
+  },
+  "chars": {
+    "medqa": {
+      "0.5": 242,
+      "0.9": 540,
+      "0.99": 681
+    },
+    "ours": {
+      "0.5": 78,
+      "0.9": 123,
+      "0.99": 153
+    },
+    "ours_holdout": {
+      "0.5": 75,
+      "0.9": 105,
+      "0.99": 133
+    },
+    "rumedtop3": {
+      "0.5": 118,
+      "0.9": 309,
+      "0.99": 1195
+    }
+  },
+  "split_identical_to_committed": true
+}
