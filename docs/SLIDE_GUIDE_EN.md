@@ -51,9 +51,9 @@ If asked about class balance: emergencies are 12% of the urgency labels. So we u
 
 ## 4 · Splits — train 70% · validation 15% · test 15%, no leakage
 
-**What it shows:** a histogram and two numbers, 30% and 0%.
+**What it shows:** three cards (train 70% — the model learns · validation 15% — we choose settings · test 15% — final score, used once) and two numbers: 30% near-copies with a random split, 0% with ours. The histogram is in Appendix I, for questions.
 
-**How to read the histogram:**
+**How to read the histogram (Appendix I):**
 
 - X axis: how similar a test complaint is to its most similar training complaint. 1.0 means a copy.
 - Orange = random split (before). There is a big hill to the right of the 0.8 line: 30% of test complaints almost exactly matched a training complaint. The score was too high because the model had already seen them.
