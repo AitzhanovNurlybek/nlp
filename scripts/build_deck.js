@@ -15,7 +15,7 @@ const path = require("path");
 const fs = require("fs");
 
 const ROOT = path.join(__dirname, "..");
-const OUT = path.join(ROOT, "triage_project_final.pptx");
+const OUT = process.env.DECK_OUT || path.join(ROOT, "triage_project_final.pptx");
 const J = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), "utf8"));
 const IMG = (p) => path.join(ROOT, p);
 
@@ -168,8 +168,10 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
     [num(srcTotal("medqa")), "real patients' questions\nmedical forum", "dark"],
   ]);
   note(s, `emergencies are ${pct(uTrain[2] / (uTrain[0] + uTrain[1] + uTrain[2]))} of urgency labels → balanced class weights + macro F1`, 3.45);
+  note(s, "sources: RuMedTop3 — github.com/sb-ai-lab/MedBench (Apache-2.0) · forum — huggingface.co/datasets/blinoff/medical_qa_ru_data (190 335 questions, ≤ 800 per doctor sampled)", 3.85);
   script(s, [
     ["Half of the data we wrote ourselves, half is real text from patients and clinics. For real notes we mapped the diagnosis code to a doctor; for the forum, the forum section.", {}],
+    ["The forum set is public on Hugging Face: 190 thousand Russian patient questions; we kept the sections that match our 11 doctors and took up to 800 per doctor.", {}],
     ["Urgency labels exist only in our own data — no public dataset has them.", { bold: true }],
   ]);
 }
@@ -201,10 +203,11 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
     ["3b Transformer:", `subword tokens → token IDs (max ${TOK.max_length})`],
     ["", "padding + attention mask (1 = token, 0 = pad)"],
   ], { y: 1.5, w: 6.9, fs: 13, gap: 0.5 });
-  const t = TOK.tokens.slice(0, 11), ids = TOK.input_ids.slice(0, 11);
+  // 9 rows + "…" keep the table above the speech box (rows render ~0.25" tall, not 0.2")
+  const t = [...TOK.tokens.slice(0, 9), "…"], ids = [...TOK.input_ids.slice(0, 9).map(String), "…"];
   s.addText(`«${TOK.text}»`, { x: M + 7.1, y: 1.45, w: 4.4, h: 0.35, fontFace: MONO, fontSize: 10, color: INK, isTextBox: true, margin: 0 });
   s.addTable([["token", "id", "mask"].map((h) => ({ text: h, options: { bold: true, color: MUTED, fontSize: 9.5, fontFace: BODY } })),
-    ...t.map((tk, i) => [tk, String(ids[i]), "1"].map((v, j) => ({ text: v, options: { fontFace: j === 0 ? MONO : BODY, fontSize: 9.5, color: INK, fill: { color: CARD } } })))],
+    ...t.map((tk, i) => [tk, ids[i], tk === "…" ? "…" : "1"].map((v, j) => ({ text: v, options: { fontFace: j === 0 ? MONO : BODY, fontSize: 9.5, color: INK, fill: { color: CARD } } })))],
   { x: M + 7.1, y: 1.85, w: 4.4, colW: [2.0, 1.4, 1.0], rowH: 0.2, border: { type: "solid", color: PAPER, pt: 1 } });
   script(s, [
     ["We clean the text and fix typos. The baseline cuts words into small letter pieces. The Transformer turns text into subword tokens and numbers — token IDs.", {}],

@@ -22,6 +22,8 @@ Before the talk: `streamlit run app.py` (first load ~30 s), and open `results/` 
 
 > Half of the data we wrote ourselves, half is real text from patients and clinics. For real notes we mapped the diagnosis code to a doctor; for the forum, the forum section.
 
+> The forum set is public on Hugging Face: 190 thousand Russian patient questions; we kept the sections that match our 11 doctors and took up to 800 per doctor.
+
 > **Urgency labels exist only in our own data — no public dataset has them.**
 
 ## 04 — 2 · Splits: Train 70% · validation 15% · test 15% — no leakage
