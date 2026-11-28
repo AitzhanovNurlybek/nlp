@@ -5,8 +5,8 @@
 // Every number is read from the run's outputs — results/metrics.json,
 // data_card.json, components.json, tokenization.json, error_examples.json,
 // checkpoints/*/history.json, configs/*.json — so the slides cannot drift
-// from evaluate.py. The grey block on a slide is the text to read out; bold
-// sentences must be said.
+// from evaluate.py. The text to say is in each slide's speaker notes (and in
+// docs/DEFENCE_EN.md); on appendix slides it is also shown in a grey block.
 //
 // Run:  node scripts/build_deck.js   (needs pptxgenjs; see README)
 
@@ -84,10 +84,15 @@ function head(s, kicker, title, dark = false) {
   s.addText(title, { x: M, y: 0.58, w: W - 2 * M, h: 0.75, fontFace: HEAD, fontSize: 28, bold: true,
     color: dark ? PAPER : INK, isTextBox: true, margin: 0 });
 }
+// Main slides keep the spoken text in the speaker notes only (presenter view), so the
+// audience sees just the content; appendix slides also show it on the slide.
+let NOTES_ONLY = true;
 function script(s, runs, { dark = false, y = 4.45 } = {}) {
   if (!SPEECH.length || SPEECH[SPEECH.length - 1].n !== pageNo)
     SPEECH.push({ n: pageNo, kicker: "", title: pageNo === 1 ? "Title" : "Appendix", runs: [] });
   SPEECH[SPEECH.length - 1].runs.push(...runs);
+  s.addNotes(runs.map(([t]) => t).join("\n") + "\n");
+  if (NOTES_ONLY) return;
   const h = H7 - y - 0.55;
   s.addShape(pres.ShapeType.roundRect, { x: M - 0.12, y, w: W - 2 * M + 0.24, h, rectRadius: 0.04,
     fill: { color: dark ? CARD_DARK : CARD }, line: { color: dark ? CARD_DARK : CARD, width: 0 } });
@@ -178,16 +183,16 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
 {
   const s = slide();
   head(s, "2 · Splits", "Train 70% · validation 15% · test 15% — no leakage");
-  s.addImage({ path: IMG("results/leakage.png"), x: M, y: 1.42, w: 6.0, h: 3.09 });
-  [[pct(leak.random_split["share_ge_0.8"]), "of test complaints had a near-copy in training — random split (before)", false],
-   [pct(leak.group_split["share_ge_0.8"]), "after our group split (now)", true]].forEach(([big, label, dark], i) => {
-    const y = 1.45 + i * 1.55;
-    card(s, M + 6.3, y, 5.2, 1.4, dark ? INK : CARD);
-    s.addText(big, { x: M + 6.55, y: y + 0.12, w: 4.8, h: 0.7, fontFace: HEAD, fontSize: 32, bold: true,
-      color: dark ? PAPER : INK, isTextBox: true, margin: 0 });
-    s.addText(label, { x: M + 6.55, y: y + 0.82, w: 4.8, h: 0.5, fontFace: BODY, fontSize: 12,
-      color: dark ? ON_DARK : MUTED, isTextBox: true, margin: 0 });
-  });
+  cards(s, [
+    ["70%", "TRAIN\nthe model learns here", ""],
+    ["15%", "VALIDATION\nwe choose epoch, C, threshold", ""],
+    ["15%", "TEST\nfinal score, used once", "dark"],
+  ], 1.5, 1.6);
+  cards(s, [
+    [pct(leak.random_split["share_ge_0.8"]), "test complaints with a near-copy in training\nrandom split (before)", ""],
+    [pct(leak.group_split["share_ge_0.8"]), "test complaints with a near-copy in training\nour group split (now)", "dark"],
+  ], 3.4, 1.6);
+  note(s, "near-copy = similarity ≥ 0.8 · similar complaints form a group, a group stays in one split · histogram: Appendix I", 5.25);
   script(s, [
     ["Our template data had near-copies. With a random split, many test complaints were almost the same as training ones, so the score was too high.", {}],
     ["We put similar complaints into one group and keep each group in one split. Now no test complaint has a copy in training.", { bold: true }],
@@ -201,14 +206,14 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
     ["2  Fix typos:", "«балит галава» → «болит голова»"],
     ["3a Baseline:", "pieces of 3–5 letters → TF-IDF vector"],
     ["3b Transformer:", `subword tokens → token IDs (max ${TOK.max_length})`],
-    ["", "padding + attention mask (1 = token, 0 = pad)"],
+    ["Mask:", "1 = real token, 0 = padding"],
   ], { y: 1.5, w: 6.9, fs: 13, gap: 0.5 });
-  // 9 rows + "…" keep the table above the speech box (rows render ~0.25" tall, not 0.2")
-  const t = [...TOK.tokens.slice(0, 9), "…"], ids = [...TOK.input_ids.slice(0, 9).map(String), "…"];
-  s.addText(`«${TOK.text}»`, { x: M + 7.1, y: 1.45, w: 4.4, h: 0.35, fontFace: MONO, fontSize: 10, color: INK, isTextBox: true, margin: 0 });
-  s.addTable([["token", "id", "mask"].map((h) => ({ text: h, options: { bold: true, color: MUTED, fontSize: 9.5, fontFace: BODY } })),
-    ...t.map((tk, i) => [tk, ids[i], tk === "…" ? "…" : "1"].map((v, j) => ({ text: v, options: { fontFace: j === 0 ? MONO : BODY, fontSize: 9.5, color: INK, fill: { color: CARD } } })))],
-  { x: M + 7.1, y: 1.85, w: 4.4, colW: [2.0, 1.4, 1.0], rowH: 0.2, border: { type: "solid", color: PAPER, pt: 1 } });
+  // every token of the example, plus one padding row to show mask = 0
+  const t = [...TOK.tokens, "<pad>"], ids = [...TOK.input_ids.map(String), "1"];
+  s.addText(`«${TOK.text}»`, { x: M + 7.1, y: 1.4, w: 4.4, h: 0.3, fontFace: MONO, fontSize: 10, color: INK, isTextBox: true, margin: 0 });
+  s.addTable([["token", "id", "mask"].map((h) => ({ text: h, options: { bold: true, color: MUTED, fontSize: 9, fontFace: BODY } })),
+    ...t.map((tk, i) => [tk === "<pad>" ? "<pad>  (in a batch)" : tk, ids[i], tk === "<pad>" ? "0" : "1"].map((v, j) => ({ text: v, options: { fontFace: j === 0 ? MONO : BODY, fontSize: 9, color: tk === "<pad>" ? FAINT : INK, fill: { color: CARD } } })))],
+  { x: M + 7.1, y: 1.72, w: 4.4, colW: [2.0, 1.4, 1.0], rowH: 0.2, margin: 0.02, border: { type: "solid", color: PAPER, pt: 1 } });
   script(s, [
     ["We clean the text and fix typos. The baseline cuts words into small letter pieces. The Transformer turns text into subword tokens and numbers — token IDs.", {}],
     ["Short texts in a batch are padded; the attention mask tells the model which tokens are real.", { bold: true }],
@@ -244,7 +249,7 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
     ["stop rule", "early stopping on validation macro F1", "C from a grid, best on validation"],
     ["regularisation", "dropout, weight decay, frozen embeddings", "L2 (C)"],
     ["time (CPU, no GPU)", `${mins(H.ut.train_seconds)} (urgency) · ${mins(H.dt.train_seconds)} (doctor)`, `${mins(H.ub.train_seconds)} · ${mins(H.db.train_seconds)}`],
-    ["seed", String(CF.ut.seed), String(CF.ut.seed)],
+    ["seed · framework", `${CF.ut.seed} · PyTorch 2.14 + Hugging Face transformers 5.20`, `${CF.ut.seed} · scikit-learn 1.9`],
   ], { colW: [2.4, 5.4, 3.7], fs: 12.5, rowH: 0.37 });
   script(s, [
     ["The Transformer is trained with AdamW and a small learning rate, so the pretrained knowledge is not destroyed. After every epoch we check validation and keep the best checkpoint.", {}],
@@ -254,13 +259,13 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
 {
   const s = slide();
   head(s, "4 · Learning curves", "Loss goes down; we keep the best epoch");
-  s.addImage({ path: IMG("results/curves_both.png"), x: M, y: 1.38, w: 6.25, h: 3.5 });
+  s.addImage({ path: IMG("results/curves_both.png"), x: M, y: 1.4, w: 8.0, h: 4.48 });
   bullets(s, [
     ["urgency:", `best epoch ${H.ut.best_epoch} · val F1 ${f3(H.ut.best_val_macro_f1)}`],
     ["doctor:", `best epoch ${H.dt.best_epoch} · val F1 ${f3(H.dt.best_val_macro_f1)}`],
     ["overfitting =", "train loss down, validation loss up"],
     ["test set:", "never used here"],
-  ], { x: M + 6.55, y: 1.6, w: 4.95, fs: 13, gap: 0.6 });
+  ], { x: M + 8.3, y: 1.7, w: 3.3, fs: 13, gap: 0.8 });
   script(s, [
     ["Blue is training, orange is validation. Training loss always goes down; validation loss shows overfitting — if it starts to rise, the model memorises.", {}],
     ["We keep the epoch with the best validation score, not the last one.", { bold: true }],
@@ -279,6 +284,12 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
   ], { colW: [2.8, 1.45, 1.45, 1.45, 1.45, 1.45, 1.45], fs: 15, rowH: 0.55, strongRow: 2 });
   note(s, `test sizes: urgency ${num(U.transformer.test.n)} / new wording ${num(U.transformer.external.n)} · doctor ${num(D.transformer.test.n)} (real notes ${num(D.transformer.test_rumedtop3.n)}, forum ${num(D.transformer.test_medqa.n)}) · 95% intervals in Appendix`, 3.7);
   const dT = D.transformer.test.macro_f1, dB = D.baseline.test.macro_f1, uT = U.transformer.external.macro_f1, uB = U.baseline.external.macro_f1;
+  const tie = overlap(D.transformer.test, D.baseline.test);
+  const speed = Math.round(D.transformer.latency_ms_per_complaint / D.baseline.latency_ms_per_complaint);
+  bullets(s, [
+    ["Urgency:", `${uT > uB ? "Transformer better" : "baseline better"} — ${f3(uT)} vs ${f3(uB)} on new wording; emergencies caught ${f2(U.transformer.external.emergency_recall)} vs ${f2(U.baseline.external.emergency_recall)}`],
+    ["Doctor:", `${tie ? "a tie — the 95% intervals overlap" : (dT > dB ? "Transformer better" : "baseline better")} (${f3(dT)} vs ${f3(dB)}); the baseline is ~${speed}× faster`],
+  ], { y: 4.35, fs: 15, gap: 0.55 });
   script(s, [
     [`Urgency: the Transformer ${uT > uB && U.transformer.test.macro_f1 > U.baseline.test.macro_f1 ? "is ahead on both sets" : "is not ahead everywhere"} (${f3(uT)} vs ${f3(uB)} on new wording) and catches more emergencies. Doctor: ${overlap(D.transformer.test, D.baseline.test) ? "a tie — the 95% intervals overlap" : (dT > dB ? "the Transformer wins" : "the baseline wins")} (${f3(dT)} vs ${f3(dB)}), and the baseline is about ${Math.round(D.transformer.latency_ms_per_complaint / D.baseline.latency_ms_per_complaint)}× faster.`, { bold: true }],
     ["Our own test set looks like training, so its numbers are high for every model; the fair numbers are “new wording” and the real data.", {}],
@@ -287,12 +298,12 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
 {
   const s = slide();
   head(s, "5 · Where the mistakes go", "Urgency, complaints in new wording");
-  s.addImage({ path: IMG("results/confusion_urgency_transformer_external.png"), x: M, y: 1.35, w: 4.0, h: 3.52 });
+  s.addImage({ path: IMG("results/confusion_urgency_transformer_external.png"), x: M, y: 1.35, w: 5.2, h: 4.58 });
   const pc = U.transformer.external.per_class, cm = U.transformer.external.confusion_matrix;
   table(s, ["class", "precision", "recall", "F1"], ["routine", "urgent", "emergency"].map((c) => [c, f2(pc[c].precision), f2(pc[c].recall), f2(pc[c].f1)]),
-    { x: M + 4.4, y: 1.5, w: 7.1, colW: [2.3, 1.6, 1.6, 1.6], fs: 14, rowH: 0.45, strongRow: 2 });
+    { x: M + 5.6, y: 1.5, w: 5.9, colW: [2.0, 1.3, 1.3, 1.3], fs: 14, rowH: 0.45, strongRow: 2 });
   s.addText(`emergency called routine: ${cm[2][0]} of ${pc.emergency.support}   ·   emergency called urgent: ${cm[2][1]}`,
-    { x: M + 4.4, y: 3.35, w: 7.1, h: 0.35, fontFace: BODY, fontSize: 12, italic: true, color: FAINT, isTextBox: true, margin: 0 });
+    { x: M + 5.6, y: 3.35, w: 5.9, h: 0.35, fontFace: BODY, fontSize: 12, italic: true, color: FAINT, isTextBox: true, margin: 0 });
   script(s, [
     ["Rows are the truth, columns are the answer. Most mistakes are between neighbours — routine and urgent.", {}],
     [`The dangerous mistake, an emergency called routine, happened ${cm[2][0]} times out of ${pc.emergency.support}.`, { bold: true }],
@@ -319,14 +330,14 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
 {
   const s = slide();
   head(s, "6 · Live demo", "Text → tokens → prediction → confidence");
-  s.addImage({ path: IMG("docs/demo_screenshot.png"), x: M, y: 1.35, w: 4.6, h: 2.96 });
+  s.addImage({ path: IMG("docs/demo_screenshot.png"), x: M, y: 1.4, w: 6.6, h: 4.25 });
   bullets(s, [
     ["1", "a mixed Kazakh–Russian emergency"],
     ["2", "open “how text becomes model input”: tokens, IDs, mask"],
     ["3", "switch Transformer ↔ baseline"],
     ["4", "a real clinic note → cardiologist"],
     ["5", "your own complaint"],
-  ], { x: M + 4.9, y: 1.5, w: 6.6, fs: 13, gap: 0.55 });
+  ], { x: M + 6.9, y: 1.6, w: 4.6, fs: 13, gap: 0.6 });
   script(s, [
     ["The demo uses the same trained models as the results table. It shows the tokens, the probabilities, the confidence, and the facts the decision is based on.", {}],
     [`One complaint takes about ${Math.round(U.transformer.latency_ms_per_complaint)} ms with the Transformer and under 1 ms with the baseline.`, { bold: true }],
@@ -350,11 +361,12 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
 }
 
 // ======================================================= APPENDIX
+NOTES_ONLY = false;
 {
   const s = slide(true);
   s.addText("Appendix", { x: M, y: 1.9, w: 9.4, h: 1.0, fontFace: HEAD, fontSize: 44, bold: true, color: PAPER, isTextBox: true, margin: 0 });
   s.addText("For questions", { x: M, y: 2.95, w: 10, h: 0.45, fontFace: BODY, fontSize: 17, color: ON_DARK, isTextBox: true, margin: 0 });
-  script(s, [["A metrics · B doctor per class · C baseline tuning · D extra components · E limits · F typos · G data card · H all numbers", { bold: true }]], { dark: true });
+  script(s, [["A metrics · B doctor per class · C baseline tuning · D extra components · E limits · F typos · G data card · H all numbers · I leakage check", { bold: true }]], { dark: true });
 }
 {
   const s = slide();
@@ -444,6 +456,18 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
     }
   }
   table(s, ["model", "set", "n", "accuracy", "macro F1", "95% CI"], rows, { colW: [2.7, 2.1, 1.0, 1.5, 1.5, 2.7], fs: 10.5, rowH: 0.25, y: 1.4 });
+}
+
+{
+  const s = slide();
+  head(s, "Appendix I — leakage check", "Similarity of each test complaint to training");
+  s.addImage({ path: IMG("results/leakage.png"), x: M, y: 1.4, w: 7.6, h: 3.91 });
+  bullets(s, [
+    ["Orange:", `random split — ${pct(leak.random_split["share_ge_0.8"])} right of 0.8 (near-copies)`],
+    ["Blue:", `our group split — ${pct(leak.group_split["share_ge_0.8"])}`],
+    ["Filter:", `${rumedLeak} near-copies removed from RuMedTop3's own split`],
+  ], { x: M + 7.9, y: 1.6, w: 3.6, fs: 12.5, gap: 0.9 });
+  note(s, "similarity = cosine of character 3–5-gram TF-IDF vectors; near-copy = 0.8 or more", 5.5);
 }
 
 // ======================================================= DEFENCE_EN.md
