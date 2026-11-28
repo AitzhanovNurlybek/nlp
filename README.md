@@ -4,13 +4,31 @@ A patient's free-text complaint in → **how urgent** (routine / urgent / emerge
 
 Two models are compared on the same leakage-free splits: a **TF-IDF + linear** baseline and a **fine-tuned multilingual Transformer** (`intfloat/multilingual-e5-small`).
 
+## Where is what
+
 | | |
 |---|---|
-| Report | [docs/REPORT.md](docs/REPORT.md) |
-| Technical documentation (pipeline diagram, configs, reproducibility) | [docs/TECHNICAL.md](docs/TECHNICAL.md) |
-| All results, plots, error analysis | [results/](results/) — start with [results/results_table.md](results/results_table.md) |
-| Slides · speaker script | `triage_project_final.pptx` · [DEFENCE_EN.md](DEFENCE_EN.md) |
-| Team prep notes (Russian) | [PREP_RU.md](PREP_RU.md) |
+| Dataset | [data/](data/) — `triage_dataset.csv`, `triage_holdout.csv`, `rumedtop3/` |
+| Main notebook | [triage_project.ipynb](triage_project.ipynb) |
+| Slides | `triage_project_final.pptx` · speaker script [docs/DEFENCE_EN.md](docs/DEFENCE_EN.md) |
+| Demo | `streamlit run app.py` |
+| Results | [results/results_table.md](results/results_table.md) — plots, confusion matrices, error analysis in [results/](results/) |
+| Report · technical docs | [docs/REPORT.md](docs/REPORT.md) · [docs/TECHNICAL.md](docs/TECHNICAL.md) |
+| Team prep notes (Russian) | [docs/PREP_RU.md](docs/PREP_RU.md) |
+
+## Run it
+
+```bash
+git clone https://github.com/AitzhanovNurlybek/nlp.git && cd nlp
+pip install -r requirements.txt     # exact tested versions (Python 3.14)
+python run_all.py                   # ~10 min: data -> split -> evaluate the trained models
+streamlit run app.py                # demo: http://localhost:8501
+```
+
+- `run_all.py` must print **`split check: IDENTICAL`** — then your numbers match `results/`.
+- `python run_all.py --train` retrains all four models first (~1.5 h on a 6-core CPU).
+- If pip cannot find a version for your Python, install the same packages without the `==version` part.
+- CPU is enough. The first run downloads the forum data (266 MB) and the pretrained encoder (~470 MB).
 
 ## Key results
 
@@ -28,50 +46,26 @@ Urgency: the Transformer is better and catches more emergencies. Doctor (11 clas
 
 | source | size | labels | licence |
 |---|---|---|---|
-| `triage_dataset.csv` — our complaints from symptom templates | 6 387 | urgency, doctor, language | own |
-| `triage_holdout.csv` — ours, different wording (external test) | 682 | urgency, doctor, language | own |
-| `data_real/` — RuMedTop3, real outpatient notes | 6 360 | ICD-10 → doctor | Apache-2.0 |
-| MedQA — real patients' forum questions (`scripts/fetch_medqa.py`) | 8 610 sampled of 190 335 | forum section → doctor | not stated; not redistributed |
+| `data/triage_dataset.csv` — our complaints from symptom templates | 6 387 | urgency, doctor, language | own |
+| `data/triage_holdout.csv` — ours, different wording (external test) | 682 | urgency, doctor, language | own |
+| `data/rumedtop3/` — RuMedTop3, real outpatient notes ([MedBench](https://github.com/sb-ai-lab/MedBench)) | 6 360 | ICD-10 → doctor | Apache-2.0 |
+| MedQA — real patients' forum questions, downloaded by `scripts/fetch_medqa.py` into `data/external/` | 8 610 sampled of 190 335 | forum section → doctor | not stated; not redistributed |
 
 After de-duplication and the leakage filter: **21 741 complaints**. Per-split sizes, label and language distributions: [results/data_card.json](results/data_card.json). The split itself: [data/processed/split_ids.csv](data/processed/split_ids.csv).
 
-## Setup
+## Training and evaluation, step by step
 
 ```bash
-git clone https://github.com/AitzhanovNurlybek/nlp.git && cd nlp
-python -m venv .venv && .venv\Scripts\activate        # Windows   (macOS/Linux: source .venv/bin/activate)
-pip install -r requirements.txt                       # exact tested versions (Python 3.14)
-#   if pip cannot find a version for your Python:  pip install -r requirements-loose.txt
+python scripts/fetch_medqa.py                               # forum data
+python scripts/prepare_data.py                              # dataset + leakage-free split + data card
+python train.py --config configs/urgency_baseline.json      # 15 s
+python train.py --config configs/doctor_baseline.json       # 1 min
+python train.py --config configs/urgency_transformer.json   # ~12 min
+python train.py --config configs/doctor_transformer.json    # ~1 h
+python evaluate.py                                          # every metric, plot and table in results/
 ```
 
-CPU is enough. The first run downloads the pretrained encoder `intfloat/multilingual-e5-small` (~470 MB) from Hugging Face.
-
-## Reproduce
-
-```bash
-python run_all.py            # ~10 min: forum data (266 MB) -> dataset + split -> evaluate the committed models
-python run_all.py --train    # ~1.5 h on a 6-core CPU: the same, retraining all four models first
-```
-
-`prepare_data.py` prints **`split check: IDENTICAL`** when your split matches the committed one — then your numbers will match `results/`. The steps one by one:
-
-```bash
-python scripts/fetch_medqa.py            # forum data (RuMedTop3 is already in data_real/)
-python scripts/prepare_data.py           # dataset + leakage-free split + data card
-python train.py --config configs/urgency_baseline.json        # 15 s
-python train.py --config configs/doctor_baseline.json         # 1 min
-python train.py --config configs/urgency_transformer.json     # ~12 min
-python train.py --config configs/doctor_transformer.json      # ~1 h
-python evaluate.py                       # every metric, plot and table in results/
-```
-
-Component analysis (language ID, fact extraction, danger phrases, typos) is in `triage_project.ipynb`; `python scripts/component_metrics.py` copies its numbers to `results/components.json`.
-
-## Inference
-
-```bash
-streamlit run app.py                     # demo: http://localhost:8501
-```
+All four trained models are in the repository: `checkpoints/*_baseline/model.joblib` and `checkpoints/*_transformer/model_trainable.pt`. A Transformer checkpoint holds every trained weight (~86 MB); the frozen token-embedding matrix is not stored, it is loaded from the pretrained encoder — the restored model gives identical predictions to the full 470 MB one. SHA-256 prefixes of every checkpoint: `results/experiments.csv`.
 
 ```python
 from src import transformer
@@ -81,19 +75,19 @@ model, tok = transformer.load(cfg, ["routine", "urgent", "emergency"], "checkpoi
 transformer.predict_proba(model, tok, ["внезапно онемела рука и перекосило лицо"], cfg["max_length"])
 ```
 
-All four trained models are in the repository: `checkpoints/*_baseline/model.joblib` and `checkpoints/*_transformer/model_trainable.pt`. A Transformer checkpoint holds every trained weight (~86 MB); the frozen token-embedding matrix is not stored, it is loaded from the pretrained encoder — the restored model gives identical predictions to the full 470 MB one. SHA-256 prefixes of every checkpoint: `results/experiments.csv`.
-
 ## Repository layout
 
 ```
-configs/        hyperparameters, one file per run
-src/            data & split, text cleaning, baseline, Transformer, metrics
-scripts/        data download & preparation, component metrics, deck builder
+data/           the dataset, the split, cached embeddings (forum data lands in data/external/, not in git)
+triage_project.ipynb   main notebook: language ID, fact extraction, danger phrases, typos, embeddings
+app.py          Streamlit demo
+run_all.py      reproduce everything
 train.py        training (validation only)
 evaluate.py     evaluation (the only code that reads test)
-results/        metrics.json, results_table.md, plots, error analysis, experiment log, training logs
+configs/        hyperparameters, one file per run
+src/            data & split, text cleaning, typo repair, baseline, Transformer, metrics
+scripts/        forum download, dataset preparation, notebook metrics, slide builder
 checkpoints/    trained models
-docs/           report and technical documentation
-app.py          Streamlit demo
-triage_project.ipynb   component analysis: language ID, fact extraction, danger phrases
+results/        metrics, tables, plots, error analysis, experiment log
+docs/           report, technical documentation, speaker script, prep notes
 ```

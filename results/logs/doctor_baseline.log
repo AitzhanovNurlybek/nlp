@@ -1,8 +1,0 @@
-doctor_baseline: train 14611, val 2857, classes 11
-C=0.05: val macro F1 0.7810
-C=0.1: val macro F1 0.7902
-C=0.25: val macro F1 0.7927
-C=0.5: val macro F1 0.7898
-C=1: val macro F1 0.7867
-C=2: val macro F1 0.7819
-done: best val macro F1 0.7927, 47s -> C:\Users\aitzh\OneDrive\Desktop\уроки\nlp\triage_project\checkpoints\doctor_baseline\model.joblib

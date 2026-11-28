@@ -28,7 +28,7 @@ from src.data import (DOCTORS, NEAR_DUP, SEED, group_split, load_ours, load_ours
                       load_rumedtop3, max_sim_to, tfidf_fit)
 from src.text import clean_text  # noqa: E402
 
-MEDQA_RAW = ROOT / "data_external" / "medqa_raw" / "medical_qa_ru_data.csv"
+MEDQA_RAW = ROOT / "data" / "external" / "medqa_raw" / "medical_qa_ru_data.csv"
 MEDQA_SIZE = 265_838_965        # a partial download must not be read
 MEDQA_PER_DOCTOR = 800         # cap per doctor, so gynaecology does not swamp the rest
 MEDQA_MIN_CHARS, MEDQA_MAX_CHARS = 40, 700

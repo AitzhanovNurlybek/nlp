@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     A[Raw complaint<br/>ru / kk / mixed] --> B[clean_text<br/>lower-case, keep 9 Kazakh letters]
-    B --> C[typo repair<br/>typo_fix.py]
+    B --> C[typo repair<br/>src/typo_fix.py]
     C --> D[language ID<br/>word-level char n-gram model]
     C --> E[fact extraction<br/>pymorphy3 lemmas · Kazakh stems · negation]
     C --> F1[TF-IDF char 3-5 grams]
@@ -38,7 +38,7 @@ Emergencies are not routed to a doctor: they go to an ambulance.
 | proposed model, training loop, checkpointing | `src/transformer.py` |
 | metrics (macro F1, bootstrap CI) | `src/metrics.py` |
 | build the dataset and the split | `scripts/prepare_data.py` |
-| download the forum data | `scripts/fetch_medqa.py`, RuMedTop3: `scripts/fetch_rumedtop3.py` |
+| download the forum data | `scripts/fetch_medqa.py` (RuMedTop3 is already in `data/rumedtop3/`) |
 | training configs (all hyperparameters) | `configs/*.json` |
 | training entry point | `train.py` |
 | evaluation entry point (the only code that reads test) | `evaluate.py` |
@@ -57,7 +57,7 @@ python run_all.py --train      # ... retraining all four models first (~1.5 h on
 streamlit run app.py
 ```
 
-Step by step: `scripts/fetch_medqa.py` (266 MB, not redistributed; SHA-256 checked) → `scripts/prepare_data.py` → `train.py --config configs/<run>.json` × 4 → `evaluate.py`. RuMedTop3 is already in `data_real/` (`scripts/fetch_rumedtop3.py` re-downloads it).
+Step by step: `scripts/fetch_medqa.py` (266 MB, not redistributed; SHA-256 checked) → `scripts/prepare_data.py` → `train.py --config configs/<run>.json` × 4 → `evaluate.py`. RuMedTop3 is already in `data/rumedtop3/`.
 
 Seeds are fixed (`seed: 42` in every config; NumPy, PyTorch and Python `random` are seeded; the split uses `random_state=42`). The split is committed as `data/processed/split_ids.csv`; `prepare_data.py` compares the split it builds with it and prints `IDENTICAL` or `DIFFERS`.
 

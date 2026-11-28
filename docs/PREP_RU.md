@@ -171,12 +171,14 @@
 
 | Что | Где |
 |---|---|
+| датасет | `data/` — `triage_dataset.csv`, `triage_holdout.csv`, `rumedtop3/`; форум скачивается в `data/external/` |
+| главный ноутбук | `triage_project.ipynb` |
 | конфиги обучения | `configs/*.json` |
 | обучение | `train.py`, `src/transformer.py`, `src/baseline.py` |
 | оценка (единственное место, где читается test) | `evaluate.py`, `src/metrics.py` |
 | данные и разбиение | `scripts/prepare_data.py`, `src/data.py`, `data/processed/split_ids.csv` |
 | чекпоинты | `checkpoints/<run>/`; хэш и время — `results/experiments.csv` |
-| логи обучения | `results/logs/` |
+| логи обучения | `checkpoints/*/history.json` (логи прогона — `results/logs/`, появляются после `run_all.py`) |
 | все цифры и графики | `results/` |
 | отчёт и документация | `docs/REPORT.md`, `docs/TECHNICAL.md` |
 

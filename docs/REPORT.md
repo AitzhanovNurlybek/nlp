@@ -29,8 +29,8 @@ Around the classifiers sit components that make the output checkable: word-level
 
 | source | what | labels | licence |
 |---|---|---|---|
-| **ours** (`triage_dataset.csv`) | complaints written by the team from symptom templates, paraphrased; Russian, Kazakh, mixed | urgency + doctor (6) | own |
-| **ours_holdout** (`triage_holdout.csv`) | the same conditions written separately, in deliberately different words | urgency + doctor | own |
+| **ours** (`data/triage_dataset.csv`) | complaints written by the team from symptom templates, paraphrased; Russian, Kazakh, mixed | urgency + doctor (6) | own |
+| **ours_holdout** (`data/triage_holdout.csv`) | the same conditions written separately, in deliberately different words | urgency + doctor | own |
 | **RuMedTop3** (Sber AI Lab, MedBench) | real outpatient complaints with an ICD-10 code | doctor, mapped from ICD-10 code by code | Apache-2.0 |
 | **MedQA** (`blinoff/medical_qa_ru_data`) | real patient questions from a Russian medical forum, with the forum section | doctor, mapped from the forum section | not stated; used for coursework only, not redistributed |
 
@@ -39,7 +39,7 @@ Urgency labels exist only in our own data: no public Russian or Kazakh corpus ha
 ## 4. Preprocessing and leakage prevention
 
 1. `clean_text`: lower-case; keep Russian letters, the nine Kazakh-specific letters (ә ғ қ ң ө ұ ү һ і), digits and basic punctuation; collapse whitespace. An earlier version dropped the Kazakh letters and silently corrupted every Kazakh complaint.
-2. Typo repair (`typo_fix.py`): an unknown Russian word becomes the most frequent training word one edit away (two for 6+ letters); Kazakh words are never changed.
+2. Typo repair (`src/typo_fix.py`): an unknown Russian word becomes the most frequent training word one edit away (two for 6+ letters); Kazakh words are never changed.
 3. Exact duplicates removed. Near-duplicates (character 3–5-gram TF-IDF cosine ≥ 0.8) are grouped and each group is kept inside one split; any evaluation text still ≥ 0.8 to a training text is removed. With a plain random split, 33% of our test complaints had such a near-twin in training.
 4. No stop-word removal and no stemming for the classifiers: character n-grams and subword tokens carry morphology themselves, and words like «не», «нет», «без» are exactly what negation depends on.
 

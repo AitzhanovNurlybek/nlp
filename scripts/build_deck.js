@@ -316,7 +316,7 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
 {
   const s = slide();
   head(s, "6 · Live demo", "Text → tokens → prediction → confidence");
-  s.addImage({ path: IMG("scripts/demo_screenshot.png"), x: M, y: 1.35, w: 4.6, h: 2.96 });
+  s.addImage({ path: IMG("docs/demo_screenshot.png"), x: M, y: 1.35, w: 4.6, h: 2.96 });
   bullets(s, [
     ["1", "a mixed Kazakh–Russian emergency"],
     ["2", "open “how text becomes model input”: tokens, IDs, mask"],
@@ -487,7 +487,7 @@ function bullets(s, items, { x = M, y = 1.5, w = W - 2 * M, fs = 13, gap = 0.42,
     "> configs/*.json · train.py + src/transformer.py · evaluate.py + src/metrics.py · checkpoints/<run>/ (record and hash in results/experiments.csv).", "",
     "**Give a model failure and how you would investigate it.**",
     `> ${EX.doctor.wrong_confident[0] ? `«${EX.doctor.wrong_confident[0].text}» — true ${en(EX.doctor.wrong_confident[0].true)}, predicted ${en(EX.doctor.wrong_confident[0].pred)} at confidence ${f2(EX.doctor.wrong_confident[0].conf)}.` : ""} Investigate: nearest training complaints, extracted facts, the tokens that drive the score, and whether the label itself is right.`, "");
-  fs.writeFileSync(path.join(ROOT, "DEFENCE_EN.md"), md.join("\n"), "utf8");
+  fs.writeFileSync(path.join(ROOT, "docs", "DEFENCE_EN.md"), md.join("\n"), "utf8");
 }
 
 pres.writeFile({ fileName: OUT }).then(() => console.log("written:", OUT, "slides:", pageNo));

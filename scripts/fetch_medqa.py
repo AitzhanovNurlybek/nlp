@@ -14,7 +14,7 @@ from pathlib import Path
 
 URL = ("https://huggingface.co/datasets/blinoff/medical_qa_ru_data/"
        "resolve/main/medical_qa_ru_data.csv")
-OUT = Path(__file__).resolve().parents[1] / "data_external" / "medqa_raw" / "medical_qa_ru_data.csv"
+OUT = Path(__file__).resolve().parents[1] / "data" / "external" / "medqa_raw" / "medical_qa_ru_data.csv"
 SIZE = 265_838_965
 SHA256 = "6aca4fb6dae499745c9ca1dfad8a0ade809573daf228c923fdf846ba4a639b50"
 

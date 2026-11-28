@@ -71,7 +71,7 @@ ICD_TO_DOCTOR = {
 
 # ---------------------------------------------------------------- loaders
 def load_ours():
-    d = pd.read_csv(ROOT / "triage_dataset.csv")
+    d = pd.read_csv(ROOT / "data" / "triage_dataset.csv")
     out = pd.DataFrame({
         "id": "ours:" + d.index.astype(str), "text": d["text"], "source": "ours",
         "lang": d["lang"], "urgency": d["urgency"],
@@ -81,7 +81,7 @@ def load_ours():
 
 
 def load_ours_holdout():
-    d = pd.read_csv(ROOT / "triage_holdout.csv")
+    d = pd.read_csv(ROOT / "data" / "triage_holdout.csv")
     return pd.DataFrame({
         "id": "holdout:" + d.index.astype(str), "text": d["text"], "source": "ours_holdout",
         "lang": d["lang"], "urgency": d["urgency"],
@@ -93,7 +93,7 @@ def load_ours_holdout():
 def load_rumedtop3():
     rows = []
     for name, split in [("train_v1", "train"), ("dev_v1", "val"), ("test_v1", "test")]:
-        f = ROOT / "data_real" / f"{name}.jsonl"
+        f = ROOT / "data" / "rumedtop3" / f"{name}.jsonl"
         for line in f.open(encoding="utf-8"):
             if line.strip():
                 r = json.loads(line)
