@@ -14,7 +14,7 @@ Two models are compared on the same leakage-free splits: a **TF-IDF + linear** b
 | Demo | `streamlit run app.py` |
 | Results | [results/results_table.md](results/results_table.md) — plots, confusion matrices, error analysis in [results/](results/) |
 | Report · technical docs | [docs/REPORT.md](docs/REPORT.md) · [docs/TECHNICAL.md](docs/TECHNICAL.md) |
-| Team prep notes (Russian) | [docs/PREP_RU.md](docs/PREP_RU.md) |
+| Slide-by-slide guide (English) · team prep notes (Russian) | [docs/SLIDE_GUIDE_EN.md](docs/SLIDE_GUIDE_EN.md) · [docs/PREP_RU.md](docs/PREP_RU.md) |
 
 ## Run it
 
